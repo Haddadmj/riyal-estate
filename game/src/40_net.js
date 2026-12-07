@@ -123,11 +123,11 @@ async function showOnline(){
  NETX.db=NETX.db||await CAP('db');
  if(!NETX.db){open(`<h3>${T('Play online','العب أونلاين')}</h3><p>${T('Online rooms aren\'t available in this view. Open the game from its claude.ai link while signed in, with at least Contributor access, to create or join a room. Pass-and-play still works here.','الغرف الأونلاين غير متاحة في هذا العرض. افتح اللعبة من رابطها في claude.ai وأنت مسجّل الدخول، بصلاحية «مساهم» على الأقل، لإنشاء غرفة أو الانضمام إليها. اللعب على جهاز واحد ما زال متاحًا هنا.')}</p><div class="mb"><button data-act="close">${T('OK','حسنًا')}</button></div>`,'online');return}
  open(`<h3>${T('Play online','العب أونلاين')}</h3>
- <p><b>${T('Create a room','أنشئ غرفة')}</b> — ${T('you host; friends join with the code on their own phones.','أنت المضيف، وينضم أصدقاؤك بالرمز من أجهزتهم.')}</p>
+ ${preBar()}<p><b>${T('Create a room','أنشئ غرفة')}</b> — ${T('you host; friends join with the code on their own phones.','أنت المضيف، وينضم أصدقاؤك بالرمز من أجهزتهم.')}</p>
  ${NETX.cfg.map(seatCfgRow).join('')}
  <div class="mb"><button class="alt" data-act="netadd" ${NETX.cfg.length>=MAXP?'disabled':''}>${T('+ Seat','+ مقعد')}</button><button class="alt" data-act="netrem" ${NETX.cfg.length<=2?'disabled':''}>${T('− Seat','− مقعد')}</button></div>
  <div class="mb">${[[20,'20 rounds','٢٠ جولة'],[30,'30 rounds','٣٠ جولة'],[0,'Classic','كلاسيكية']].map(([v,e,r])=>`<button class="tgl" data-act="netlen${v}" aria-pressed="${NETX.lim===v}">${T(e,r)}</button>`).join('')}</div>
- ${hrUI()}${shufBtn()}${preBtns(1)}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
+ ${hrUI()}${shufBtn()}${preSaveRow()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
  <input id="njcode" class="nin" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
@@ -152,9 +152,8 @@ EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');
  const w=S.pl[actor()];if(w&&!NET.mine(actor()))ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+'…','بانتظار '+nm(w)+'…')}</span>`});
 // block local "new game" while in a room (it would overwrite everyone's game)
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
- if(x==='newgame'||x==='start'||x==='quick'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
+ if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
- if(x==='netquick'){if(NET.on&&S&&S.code){showLobby();return true}freshSetup(1);x='netcreate'}  // one click: create a room with my settings
  if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup(1);showOnline();return true}
  if(x==='netadd'){netReadCfg();NETX.cfg.push({n:'Friend',cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}

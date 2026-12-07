@@ -108,25 +108,36 @@ function showManage(){if(!S)return;
   ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${T('Build houses on any site of a full colour set, in any order. A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب. الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
 let setup,limit;
-// every new local or online game starts from these defaults; nothing from the last game is remembered
-// saved settings ("my settings"): one preset per screen, local (0) and online (1), in this browser only
-const PKEY=o=>o?'spg-preset-o':'spg-preset-l';
-function preGet(o){try{const p=JSON.parse(localStorage.getItem(PKEY(o))||'null'),L=p&&(o?p.cfg:p.setup);return Array.isArray(L)&&L.length>=2&&L.length<=MAXP?p:null}catch(e){return null}}
-function preSave(o){try{localStorage.setItem(PKEY(o),JSON.stringify(o?{cfg:NETX.cfg,lim:NETX.lim,hr:HR,shuf:SHUF}:{setup,limit,hr:HR,shuf:SHUF}))}catch(e){}}
-const preBtns=o=>{const has=!!preGet(o);return `<div class="mb"><button class="alt" data-act="presave">${has?T('Update my saved settings','حدّث إعداداتي المحفوظة'):T('Save as my settings','احفظ كإعداداتي')}</button>${has?`<button class="alt" data-act="preclear">${T('Forget my settings','انسَ إعداداتي')}</button>`:''}</div>`};
-// opening a create-game screen starts from the saved settings for that screen, or the defaults (2 players, classic, standard rules, shuffle on)
-function freshSetup(o){const p=preGet(o),cp=L=>L.map(c=>({...c}));
- if(o){NETX.cfg=p?cp(p.cfg):[{n:myName()||'Host',cpu:false},{n:'Friend',cpu:false}];NETX.lim=p?+p.lim||0:0}
- else{setup=p?cp(p.setup):[{n:'Player 1',cpu:false},{n:'Computer',cpu:true}];limit=p?+p.limit||0:0}
- HR={...RDEF,...(p&&p.hr)};SHUF=p?p.shuf!==false:true;TKPICK=-1}
+// presets: built-in ones plus your own (saved in this browser). Seats: cpu=false is a person (pass-and-play locally, a friend seat online; seat 0 is always you online).
+const H=n=>Array(n).fill({cpu:false}),C=(n,lvl)=>Array(n).fill({cpu:true,lvl});
+const PRESETS=[
+ {en:'You vs hard computer',ar:'أنت ضد كمبيوتر صعب',seats:[...H(1),...C(1,'hard')],limit:0},
+ {en:'Hard mode · 3 hard computers',ar:'الوضع الصعب · ٣ كمبيوتر صعب',seats:[...H(1),...C(3,'hard')],limit:0,hr:{cash:1000,auc:false}},
+ {en:'Full table · computers',ar:'طاولة كاملة · كمبيوتر',seats:[...H(1),...C(MAXP-1,'normal')],limit:0},
+ {en:'Full table · friends',ar:'طاولة كاملة · أصدقاء',seats:H(MAXP),limit:0},
+ {en:'Party · 20 rounds',ar:'حفلة · ٢٠ جولة',seats:H(4),limit:20,hr:{jp:true,go2:true}}];
+function myPresets(){try{const L=JSON.parse(localStorage.getItem('spg-presets')||'[]');return Array.isArray(L)?L.filter(p=>p&&typeof p.name==='string'&&Array.isArray(p.seats)&&p.seats.length>=2&&p.seats.length<=MAXP):[]}catch(e){return[]}}
+const allPresets=()=>[...PRESETS,...myPresets()];
+const preName=p=>p.name!=null?esc(p.name):T(p.en,p.ar);
+let QMODE=1;  // home quick start: 0 this device, 1 online room
+// fill a create-game screen (o: 0 local, 1 online) from a preset; no preset = defaults (2 players, classic, standard rules, shuffle on)
+function freshSetup(o,p){const n=[0,0];
+ const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
+  return {n:o&&k===0?myName()||c.n||'Host':c.n||(cpu?'Computer'+(i>1?' '+i:''):o?'Friend'+(i>2?' '+(i-1):''):'Player '+(k+1)),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
+ if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
+ HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
+const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt" data-act="predel${i}" title="Delete preset · احذف" aria-label="Delete preset">×</button>`:''}`).join('')}</div>`;
+const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1;width:auto" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="Preset name"><button class="alt" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
- open(`<h3>${T('New game','لعبة جديدة')}</h3><p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
+ open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
  <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
- ${preBtns(0)}<div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
-function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>${preGet(0)||preGet(1)?`<div class="mb">${preGet(0)?`<button data-act="quick">${T('Quick game · my settings','لعبة سريعة · إعداداتي')}</button>`:''}${preGet(1)?`<button data-act="netquick">${T('Quick room · my settings','غرفة سريعة · إعداداتي')}</button>`:''}</div>`:''}
- <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>`,'home')}
+ ${preSaveRow()}<div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
+function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
+ <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
+ <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[1,'Online room','غرفة أونلاين'],[0,'This device','هذا الجهاز']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
+ <div class="mb">${allPresets().map((p,i)=>`<button data-act="quick${i}">${preName(p)}</button>`).join('')}</div>`,'home')}
 const readNames=()=>setup.forEach((c,k)=>{const el=$('pn'+k);if(el)c.n=el.value.trim()||'Player '+(k+1)});
 const RULES=[['Goal','الهدف','Be the last player not bankrupt. With a round limit, the richest player (cash + property value) wins when it runs out.','كن آخر لاعب لم يُفلس. مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات) عند انتهائها.'],
  ['Your turn','دورك','Roll and move clockwise. Doubles roll again; three doubles in a row send you to Jail. Pass GO: collect SR 200.','ارمِ وتحرّك باتجاه عقارب الساعة. الرقمان المتشابهان يعطيانك رمية أخرى، وثلاث مرات متتالية تعني السجن. المرور على انطلق: ٢٠٠ ريال.'],
@@ -180,8 +191,16 @@ document.addEventListener('click',e=>{
  if(/^tk\d+$/.test(x)){readNames();const k=+x.slice(2);TKPICK=TKPICK===k?-1:k;return showSetup()}
  if(/^tp\d+$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x.slice(2));return showSetup()}
  if(x==='newgame'){freshSetup(0);return showSetup()}
- if(x==='presave'||x==='preclear'){const o=$('ov').dataset.k==='online';o?netReadCfg():readNames();if(x==='presave')preSave(o);else try{localStorage.removeItem(PKEY(o))}catch(_){}return o?showOnline():showSetup()}
- if(x==='quick'){freshSetup(0);x='start'}  // one click: start a local game with my settingsif(x==='rules')return showRules();
+ let pm;const onl=()=>$('ov').dataset.k==='online',reshow=()=>onl()?showOnline():showSetup();
+ if(pm=x.match(/^pre(\d+)$/)){const p=allPresets()[+pm[1]];if(p)freshSetup(+onl(),p);return reshow()}
+ if(pm=x.match(/^predel(\d+)$/)){onl()?netReadCfg():readNames();const L=myPresets(),i=+pm[1]-PRESETS.length;if(i>=0){L.splice(i,1);try{localStorage.setItem('spg-presets',JSON.stringify(L))}catch(_){}}return reshow()}
+ if(x==='presave'){const o=onl(),nm2=(($('prename')||{}).value||'').trim().slice(0,24);o?netReadCfg():readNames();if(!nm2){const el=$('prename');if(el)el.focus();return}
+  const L=myPresets().filter(p=>p.name!==nm2);L.push({name:nm2,seats:(o?NETX.cfg:setup).map(c=>({n:c.n,cpu:!!c.cpu,lvl:c.lvl,t:c.t})),limit:o?NETX.lim:limit,hr:{...HR},shuf:SHUF});
+  try{localStorage.setItem('spg-presets',JSON.stringify(L.slice(-20)))}catch(_){}return reshow()}
+ if(/^qmode[01]$/.test(x)){QMODE=+x[5];return showHome()}
+ if(pm=x.match(/^quick(\d+)$/)){const p=allPresets()[+pm[1]];if(!p)return;if(NET.on&&S&&S.code)return showLobby();
+  freshSetup(QMODE,p);x=QMODE?'netcreate':'start'}  // one tap: create the room / start the game with this preset
+ if(x==='rules')return showRules();
  if(x==='addp'){readNames();setup.push({n:'Computer '+setup.length,cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
