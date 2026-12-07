@@ -1117,7 +1117,6 @@ async function showOnline(){
  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
  <input id="njcode" class="nin" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
- <input id="njname" class="nin" placeholder="${esc(T('Your name','اسمك').replace(/<[^>]+>/g,' ').trim())}" maxlength="16" value="${esc(myName())}" aria-label="Your name">
  <p class="nerr" id="nerr"></p>
  <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;
@@ -1129,7 +1128,7 @@ function showLobby(){if(!S||!NET.on)return;
  open(`<h3>${T('Room','الغرفة')}</h3><div class="ncode">${esc(NETX.code)}</div>
  <div class="mb"><button class="alt" data-act="netcopy">${T('Copy code','انسخ الرمز')}</button></div>
  <p class="meta">${T('Friends tap Online → Join and enter this code. Everyone opens this same website address.','يضغط أصدقاؤك «أونلاين» ← «انضم» ويكتبون الرمز. يفتح الجميع عنوان الموقع نفسه.')}</p>
- ${!meSeat&&!NET.host?`<input id="njname" class="nin" maxlength="16" value="${esc(myName())}" aria-label="Your name">`:''}
+ ${!meSeat&&!NET.host&&S.pl.some(p=>!p.cpu&&!p.dev&&dflt(p.n))?`<input id="njname" class="nin" maxlength="16" value="${esc(myName())}" placeholder="${esc(T('Your name','اسمك').replace(/<[^>]+>/g,' ').trim())}" aria-label="Your name">`:''}
  ${rows}<p class="nerr" id="nerr"></p>
  <div class="mb">${S.lobby&&NET.host?`<button data-act="netstart" ${open1?'disabled':''}>${T(open1?'Waiting for players…':'Start game',open1?'بانتظار اللاعبين…':'ابدأ اللعب')}</button>`:''}
  ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button></div>`,'online')}
@@ -1152,21 +1151,23 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
   S=newState(cfg,NETX.lim,HR);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
   say(`Room ${code} created — waiting for players.`,`أُنشئت الغرفة ${code} — بانتظار اللاعبين.`);
   if(!await netConnect(code,true)){showOnline();return}go();showLobby()})();return true}
- if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=(($('njname')||{}).value||'').trim().slice(0,16);
+ if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=myName();
   const er=$('nerr');if(!okCode(code)){if(er)er.innerHTML=T('Enter a code like ABC-234.','أدخل رمزًا مثل ABC-234.');return true}
-  try{localStorage.setItem('spg-name',name)}catch(e){}
   (async()=>{if(er)er.innerHTML=T('Joining…','جارٍ الانضمام…');const db=NETX.db||await CAP('db');NETX.db=db;
    let snap=null;try{snap=db&&await db.doc('rooms/'+code).get()}catch(e){}
    if(!snap||!snap.exists||!validS((snap.data()||{}).S)){const e2=$('nerr');if(e2)e2.innerHTML=T('Room not found — check the code.','لم يتم العثور على الغرفة — تحقق من الرمز.');return}
    NET.host=false;S=null;await netConnect(code,false);netApply(snap.data(),true);showLobby();
-   if(S&&!S.pl.some(p=>p.dev===DEV)){const back=S.pl.findIndex(p=>away(p)&&p.n.toLowerCase()===name.toLowerCase()),free=S.lobby?S.pl.findIndex(p=>!p.cpu&&!p.dev):-1;if(back>=0||free>=0)netClaim(back>=0?back:free,name)}})();return true}
+   if(S&&!S.pl.some(p=>p.dev===DEV)){const back=S.pl.findIndex(p=>away(p)&&p.n.toLowerCase()===name.toLowerCase()),os=S.lobby?S.pl.filter(p=>!p.cpu&&!p.dev):[],free=os.length===1?S.pl.indexOf(os[0]):-1;if(back>=0||free>=0)netClaim(back>=0?back:free,name)}})();return true}
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
  m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n='Computer '+(+m[1]+1);go();showLobby()}return true}
  if(x==='netstart'&&NET.host&&S&&S.lobby&&!S.pl.some(p=>!p.cpu&&!p.dev)){S.lobby=false;close();say(`Online game started! ${nm(P())} goes first.`,`بدأت اللعبة أونلاين! يبدأ ${nm(P())}.`);go();return true}
  if(x==='netcopy'){try{navigator.clipboard.writeText(NETX.code).then(()=>{b.innerHTML=T('Copied ✓','تم النسخ ✓')},()=>{})}catch(e){}return true}
  if(x==='netleave'){netLeave();return true}
  return false});
-async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;try{localStorage.setItem('spg-name',name||'')}catch(e){}
+const dflt=n=>/^Friend( \d+)?$/.test(n||'');   // seat the host left unnamed
+// keep the name the host gave the seat; only an unnamed seat takes the joiner's name
+async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
+ try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t claim the seat — check the code and try again.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
 // rejoin a remembered room after a refresh
 setTimeout(async()=>{let r=null;try{r=JSON.parse(localStorage.getItem('spg-room')||'null')}catch(e){}
