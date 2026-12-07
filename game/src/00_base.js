@@ -15,6 +15,10 @@ try{lang=localStorage.getItem('spg-lang')||'both'}catch(e){}
 
 let SHUF=true;try{SHUF=localStorage.getItem('spg-shuf')!=='0'}catch(e){}
 const playOrder=cfg=>{const c=cfg.map((x,k)=>({...x,k}));return SHUF?shuffle(c):c}; // k keeps each seat's colour and token
+// house rules: chosen on the setup / create-room screens (HR), stored in S.rules so every online client follows the host
+const RDEF={cash:1500,jp:false,go2:false,auc:true,jr:false};let HR={...RDEF};
+const rl=()=>(S&&S.rules)||RDEF;  // old saves have no S.rules → classic rules
+const hrUI=()=>`<p style="margin-top:12px"><b>${T('House rules','قواعد إضافية')}</b></p><div class="mb">${[1000,1500,2000].map(v=>`<button class="tgl" data-act="hrc${v}" aria-pressed="${HR.cash===v}">${T('Start '+sr(v),'البداية '+sa(v))}</button>`).join('')}</div><div class="mb">${[['jp','Free Parking jackpot','جائزة الموقف المجاني'],['go2','Double salary on GO','راتب مضاعف على انطلق'],['auc','Auction declined lands','مزاد على الأرض المتروكة'],['jr','No rent while in Jail','لا إيجار للمالك السجين']].map(([k,e,r])=>`<button class="tgl" data-act="hr${k}" aria-pressed="${HR[k]}">${T(e,r)}</button>`).join('')}</div>`;
 const shufBtn=()=>`<div class="mb"><button class="tgl" data-act="shuf" aria-pressed="${SHUF}">${T('Shuffle play order','ترتيب لعب عشوائي')}</button></div>`;
 // token picker shared by local setup (acts tk/tp) and online create (acts nettk/nettp)
 let TKPICK=-1;const tokOf=(c,k)=>c.t??k;
@@ -22,11 +26,11 @@ const freeTok=list=>D.toks.findIndex((_,t)=>!list.some((c,j)=>tokOf(c,j)===t));
 const tokCell=(list,k,pre)=>`<button class="pc tkb" data-act="${pre}tk${k}" style="background:${PCOL[k]}" aria-expanded="${TKPICK===k}" title="Choose token · اختر القطعة" aria-label="Choose token">${D.toks[tokOf(list[k],k)]}</button>`;
 const tokMenu=(list,k,pre)=>TKPICK!==k?'':`<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>`<button class="pc" data-act="${pre}tp${t}" style="background:${PCOL[k]}" aria-pressed="${tokOf(list[k],k)===t}">${s}</button>`).join('')}</div>`;
 function pickTok(list,t){const k=TKPICK,o=list.findIndex((c,j)=>j!==k&&tokOf(c,j)===t);if(o>=0)list[o].t=tokOf(list[k],k);list[k].t=t;TKPICK=-1} // taken token: the two seats swap
-function newState(cfg,cfgLimit=0){
- return {pl:cfg.map((c,i)=>({n:c.n,cpu:c.cpu,lvl:c.lvl||'normal',dev:c.dev||null,cash:1500,pos:0,jail:false,jt:0,free:[],out:false,col:PCOL[c.k??i],tok:c.t??c.k??i})),
+function newState(cfg,cfgLimit=0,rules=RDEF){
+ return {pl:cfg.map((c,i)=>({n:c.n,cpu:c.cpu,lvl:c.lvl||'normal',dev:c.dev||null,cash:rules.cash,pos:0,jail:false,jt:0,free:[],out:false,col:PCOL[c.k??i],tok:c.t??c.k??i})),
   own:Array(40).fill(-1),h:Array(40).fill(0),m:Array(40).fill(false),cur:0,ph:'roll',again:false,dbl:0,dice:[3,4],
-  decks:{ch:shuffle([...Array(16).keys()]),cc:shuffle([...Array(16).keys()])},log:[],bh:32,bt:12,debt:null,pend:null,offer:null,over:false,msg:null,round:1,limit:cfgLimit,trade:null,decl:{},seq:0,
-  stat:cfg.map(()=>({rentIn:0,rentOut:0,buys:0,builds:0,trades:0,auctions:0,jail:0,go:0})),hist:[cfg.map(()=>1500)]};
+  decks:{ch:shuffle([...Array(16).keys()]),cc:shuffle([...Array(16).keys()])},log:[],bh:32,bt:12,debt:null,pend:null,offer:null,over:false,msg:null,round:1,limit:cfgLimit,rules:{...rules},pot:0,trade:null,decl:{},seq:0,
+  stat:cfg.map(()=>({rentIn:0,rentOut:0,buys:0,builds:0,trades:0,auctions:0,jail:0,go:0})),hist:[cfg.map(()=>rules.cash)]};
 }
 const P=()=>S.pl[S.cur], nm=p=>esc(p.n), say=(en,ar)=>{S.log.unshift({en,ar});S.log.length=Math.min(S.log.length,80);S.msg={en,ar}};
 let SAVE_KEY='spg-state';  // extras module may switch this to a per-slot key
