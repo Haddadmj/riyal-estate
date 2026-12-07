@@ -26,17 +26,21 @@ function unmort(i){const s=D.sp[i],p=S.pl[S.own[i]];p.cash-=lift(i);S.m[i]=false
 // ---------- turn flow ----------
 function afterPh(){return S.again&&!P().jail?'roll':'end'}
 function finish(){S.ph=S.over?'over':afterPh();S.offer=null;S.pend=null;S.debt=null;go()}
-function gainGo(p){stat(S.pl.indexOf(p),'go');p.cash+=200;say(`${nm(p)} passed GO and collected ${sr(200)}.`,`${nm(p)} مرّ على انطلق وجمع ${sa(200)}.`)}
-function move(n){const p=P();p.pos+=n;if(p.pos>=40){p.pos-=40;gainGo(p)}fxPath(S.cur,p.pos,'f');land()}
-function goTo(i,ctx){const p=P();if(i<=p.pos)gainGo(p);p.pos=i;fxPath(S.cur,i,'f');land(ctx)}
+function gainGo(p,exact){const x2=exact&&rl().go2,v=x2?400:200;stat(S.pl.indexOf(p),'go');p.cash+=v;
+ say(x2?`${nm(p)} landed on GO and collected double: ${sr(v)}.`:`${nm(p)} passed GO and collected ${sr(v)}.`,x2?`${nm(p)} وقف على انطلق وجمع راتبًا مضاعفًا: ${sa(v)}.`:`${nm(p)} مرّ على انطلق وجمع ${sa(v)}.`)}
+const toPot=v=>{if(rl().jp)S.pot=(S.pot||0)+v}; // Free Parking jackpot: fees paid to the bank
+function move(n){const p=P();p.pos+=n;if(p.pos>=40){p.pos-=40;gainGo(p,!p.pos)}fxPath(S.cur,p.pos,'f');land()}
+function goTo(i,ctx){const p=P();if(i<=p.pos)gainGo(p,!i);p.pos=i;fxPath(S.cur,i,'f');land(ctx)}
 function jail(){const p=P();stat(S.cur,'jail');p.pos=10;fxPath(S.cur,10,'t');p.jail=true;p.jt=0;S.again=false;say(`${nm(p)} goes to Jail.`,`${nm(p)} يذهب إلى السجن.`);finish()}
 function land(ctx={}){
  const p=P(),i=p.pos,s=D.sp[i];
  if(s.t==='p'||s.t==='st'||s.t==='ut'){
   const o=S.own[i];
-  if(o<0){if(p.cash>=s.price){S.offer=i;S.ph='buy';say(`${nm(p)} landed on ${s.en} — buy it for ${sr(s.price)} or auction it.`,`${nm(p)} وقف على ${s.ar} — اشترِها بـ${sa(s.price)} أو اطرحها في المزاد.`);return go()}
+  if(o<0){if(p.cash>=s.price){S.offer=i;S.ph='buy';say(`${nm(p)} landed on ${s.en} — buy it for ${sr(s.price)}${rl().auc?' or auction it':''}.`,`${nm(p)} وقف على ${s.ar} — اشترِها بـ${sa(s.price)}${rl().auc?' أو اطرحها في المزاد':''}.`);return go()}
+   if(!rl().auc){say(`${nm(p)} landed on ${s.en} but can't afford it — it stays with the bank.`,`${nm(p)} وقف على ${s.ar} ولا يملك ثمنها — تبقى للبنك.`);return finish()}
    say(`${nm(p)} landed on ${s.en} but can't afford it — it goes to auction.`,`${nm(p)} وقف على ${s.ar} ولا يملك ثمنها — تُطرح في المزاد.`);return startAuction(i)}
   if(o===S.cur||S.m[i]){return finish()}
+  if(rl().jr&&S.pl[o].jail){say(`${nm(S.pl[o])} is in Jail — no rent for ${s.en}.`,`${nm(S.pl[o])} في السجن — لا إيجار عن ${s.ar}.`);return finish()}
   let r=rentOf(i,ctx);if(s.t==='ut'&&ctx.near)say(`Dice for the utility: ${ctx.roll}.`,`رمية المرفق: ${a(ctx.roll)}.`);
   say(`${nm(p)} owes ${nm(S.pl[o])} ${sr(r)} rent for ${s.en}.`,`على ${nm(p)} دفع إيجار ${sa(r)} لـ${nm(S.pl[o])} عن ${s.ar}.`);
   stat(o,'rentIn',r);stat(S.cur,'rentOut',r);return charge(r,o);
@@ -44,13 +48,14 @@ function land(ctx={}){
  if(s.t==='tax'){say(`${nm(p)} pays ${s.en}: ${sr(s.amt)}.`,`${nm(p)} يدفع ${s.ar}: ${sa(s.amt)}.`);return charge(s.amt,-1)}
  if(s.t==='ch'||s.t==='cc'){const k=s.t,idx=S.decks[k].shift();S.pend={k,idx};S.ph='card';return go()}
  if(s.t==='gojail')return jail();
+ if(s.t==='rest'&&S.pot){const v=S.pot;S.pot=0;fxTx(-1,S.cur,v);p.cash+=v;say(`${nm(p)} wins the Free Parking jackpot: ${sr(v)}!`,`${nm(p)} يربح جائزة الموقف المجاني: ${sa(v)}!`)}
  finish();
 }
 function afterDebt(){if(S.pendMove){const n=S.pendMove;S.pendMove=0;S.debt=null;return move(n)}finish()}
 function charge(amt,to){const p=P();
  if(p.cash>=amt){pay(p,to,amt);return finish()}
  S.debt={amt,to};S.ph='debt';say(`${nm(p)} needs ${sr(amt)} — sell or mortgage to raise cash.`,`${nm(p)} يحتاج ${sa(amt)} — بِع أو ارهن لتوفير المبلغ.`);go()}
-function pay(p,to,amt){fxTx(S.pl.indexOf(p),to,amt);p.cash-=amt;if(to==='all'){const o=S.pl.filter(q=>q!==p&&!q.out),each=amt/o.length;o.forEach(q=>q.cash+=each)}else if(to>=0)S.pl[to].cash+=amt}
+function pay(p,to,amt){fxTx(S.pl.indexOf(p),to,amt);p.cash-=amt;if(to==='all'){const o=S.pl.filter(q=>q!==p&&!q.out),each=amt/o.length;o.forEach(q=>q.cash+=each)}else if(to>=0)S.pl[to].cash+=amt;else toPot(amt)}
 function applyCard(){
  const {k,idx}=S.pend,e=EFF[k][idx],p=P(),others=S.pl.filter(q=>q!==p&&!q.out);
  if(!e.free)S.decks[k].push(idx);
@@ -80,13 +85,13 @@ function roll2(d){
   if(d[0]===d[1]){p.jail=false;S.again=false;say(`Doubles — ${nm(p)} is free!`,`رقمان متشابهان — خرج ${nm(p)} من السجن!`);return move(d[0]+d[1])}
   p.jt++;if(p.jt<3){S.again=false;return finish()}
   p.jail=false;S.again=false;say(`Third try — ${nm(p)} pays ${sr(50)} to leave Jail.`,`المحاولة الثالثة — ${nm(p)} يدفع ${sa(50)} للخروج.`);
-  if(p.cash>=50){p.cash-=50;return move(d[0]+d[1])}S.pendMove=d[0]+d[1];return charge(50,-1);
+  if(p.cash>=50){p.cash-=50;toPot(50);return move(d[0]+d[1])}S.pendMove=d[0]+d[1];return charge(50,-1);
  }
  S.again=d[0]===d[1];if(S.again){S.dbl++;if(S.dbl===3){S.dbl=0;say('Three doubles in a row!','ثلاث مرات متشابهة متتالية!');return jail()}}else S.dbl=0;
  move(d[0]+d[1]);
 }
 function leaveJail(how){const p=P();
- if(how==='pay'){p.cash-=50;say(`${nm(p)} paid ${sr(50)} to leave Jail.`,`${nm(p)} دفع ${sa(50)} للخروج من السجن.`)}
+ if(how==='pay'){p.cash-=50;toPot(50);say(`${nm(p)} paid ${sr(50)} to leave Jail.`,`${nm(p)} دفع ${sa(50)} للخروج من السجن.`)}
  else{const k=p.free.shift();S.decks[k].push(EFF[k].findIndex(e=>e.free));say(`${nm(p)} used a Get Out of Jail Free card.`,`${nm(p)} استخدم بطاقة الخروج المجاني.`)}
  p.jail=false;p.jt=0;go()}
 function endTurn(){S.again=false;S.dbl=0;let n=S.cur;do{n=(n+1)%S.pl.length}while(S.pl[n].out);if(n<=S.cur){S.round++;if(S.hist)S.hist.push(S.pl.map(q=>q.out?0:worth(q)))}S.cur=n;S.ph='roll';
@@ -113,9 +118,9 @@ function cpuRaise(pid,need){const p=S.pl[pid];let n=0;while(p.cash<need&&n++<80)
  const m=S.own.map((o,i)=>canMort(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>D.sp[x].price-D.sp[y].price);if(!m.length)break;mort(m[0])}}
 function cpuAct(){busy=false;const p=P();if(!p.cpu||S.over)return;
  if(S.trade||S.ph==='auction')return;if(S.ph==='roll'){if(cpuTradeTurn())return;cpuBuild(S.cur);if(p.jail){if(p.free.length)return leaveJail('card');if(p.cash>=lv(p).jailPay&&S.round<=12)return leaveJail('pay')}return roll()}
- if(S.ph==='buy'){const s=D.sp[S.offer],L=lv(p);if(p.cash-s.price>=L.keep&&Math.random()>=L.skip)return buy();return skip()}
+ if(S.ph==='buy'){const s=D.sp[S.offer],L=lv(p);if(p.cash-s.price>=(rl().auc?L.keep:L.keep/2)&&Math.random()>=L.skip)return buy();return skip()}  // no auctions: no second chance at a lower price, so keep a smaller reserve
  if(S.ph==='card')return cpuCard();
  if(S.ph==='debt'){cpuRaise(S.cur,S.debt.amt);if(p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);return afterDebt()}return bankrupt()}
  if(S.ph==='end'){cpuBuild(S.cur);return endTurn()}}
 function buy(){const p=P(),i=S.offer,s=D.sp[i];stat(S.cur,'buys');SFX.play('buy');fxTx(S.cur,-1,s.price);p.cash-=s.price;S.own[i]=S.cur;say(`${nm(p)} bought ${s.en} for ${sr(s.price)}.`,`${nm(p)} اشترى ${s.ar} بـ${sa(s.price)}.`);finish()}
-function skip(){const s=D.sp[S.offer];say(`${nm(P())} put ${s.en} up for auction.`,`${nm(P())} طرح ${s.ar} في المزاد.`);SFX.play('bid');return startAuction(S.offer)}
+function skip(){const s=D.sp[S.offer];if(!rl().auc){say(`${nm(P())} passed on ${s.en} — it stays with the bank.`,`${nm(P())} ترك ${s.ar} — تبقى للبنك.`);return finish()}say(`${nm(P())} put ${s.en} up for auction.`,`${nm(P())} طرح ${s.ar} في المزاد.`);SFX.play('bid');return startAuction(S.offer)}

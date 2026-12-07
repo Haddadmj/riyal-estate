@@ -4,7 +4,7 @@ const CROT={0:-45,10:45,20:135,30:-135};
 function cornerHTML(s){
  if(s.t==='go')return `<div><div class="cs">${T('Collect SR 200','اجمع ٢٠٠ ريال')}</div><div class="c-go">${T('GO','انطلق')}</div></div>`;
  if(s.t==='jail')return `<div><div style="font-size:calc(2cqw)">${T('JAIL','السجن')}</div><div class="cs">${T('Just visiting','زيارة فقط')}</div></div>`;
- if(s.t==='rest')return `<div><div style="width:calc(9cqw);margin:auto">${s.icon}</div><div style="font-size:calc(1.6cqw)">${T('REST STOP','استراحة')}</div></div>`;
+ if(s.t==='rest')return `<div><div style="width:calc(9cqw);margin:auto">${s.icon}</div><div style="font-size:calc(1.6cqw)">${T('REST STOP','استراحة')}</div><div class="cs" id="pot"></div></div>`;
  return `<div style="font-size:calc(1.8cqw);color:#1d3f9a">${T('GO TO','اذهب إلى')}<br>${T('JAIL','السجن')}</div>`;
 }
 function drawBoard(){
@@ -35,6 +35,7 @@ function render(){
  D.sp.forEach((s,i)=>{$('c'+i).classList.toggle('mort',S.m[i]);
   const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
+ const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
  const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${p.cpu?' '+T('(computer)','(الكمبيوتر)'):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
  const m=ANIM.on?null:S.msg;$('msg').innerHTML=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';
@@ -42,7 +43,7 @@ function render(){
  if(human){
   if(S.ph==='roll'){if(p.jail){ac=btn('jroll','Roll for doubles','ارمِ لتشابه الرقمين')+btn('jpay','Pay SR 50','ادفع ٥٠ ريال','alt',p.cash<50)+(p.free.length?btn('jcard','Use free card','استخدم البطاقة','alt'):'')}
    else ac=btn('roll',S.again?'Roll again':'Roll dice',S.again?'ارمِ مرة أخرى':'ارمِ النرد')}
-  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price))+btn('skip','Auction it','اطرحها في المزاد','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
+  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price))+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
   if(S.ph==='card')ac=btn('card','Read card','اقرأ البطاقة');
   if(S.ph==='debt'){const d=S.debt;ac=btn('paydebt','Pay '+sr(d.amt),'ادفع '+sa(d.amt),'',p.cash<d.amt)+btn('manage','Sell / mortgage','بيع / رهن','alt')+btn('bankrupt','Declare bankruptcy','أعلن الإفلاس','warn')}
   if(S.ph==='end')ac=btn('end','End turn','إنهاء الدور')+btn('manage','Build / manage','بناء / إدارة','alt');
@@ -108,10 +109,10 @@ function showManage(){if(!S)return;
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
 let setup=[{n:'Player 1',cpu:false},{n:'Computer',cpu:true}],limit=30;
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
- open(`<h3>${T('New game','لعبة جديدة')}</h3><p>${T('Pass-and-play on one device. Everyone starts with SR 1,500.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ١٬٥٠٠ ريال.')}</p>${rows}
+ open(`<h3>${T('New game','لعبة جديدة')}</h3><p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=4?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
  <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
- ${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
+ ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
  <div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>`,'home')}
@@ -126,14 +127,20 @@ const RULES=[['Goal','الهدف','Be the last player not bankrupt. With a round
  ['Jail','السجن','Pay SR 50, use a free card, or try to roll doubles. After three misses you pay and move.','ادفع ٥٠ ريال أو استخدم بطاقة الخروج أو حاول رمي رقمين متشابهين. بعد ثلاث محاولات تدفع وتتحرك.'],
  ['Bankruptcy','الإفلاس','Short of cash? Sell buildings or mortgage first. If you still can’t pay, you are out.','نقص النقد؟ بِع المباني أو ارهن أولًا. إن عجزت بعدها تخرج من اللعبة.'],
  ['Tips','نصائح','Hover (or tap) any square to see its deed, owner and the rent due now. The ▶ Normal / ▶▶ Fast button in the top bar sets animation and computer speed.','مرّر المؤشر (أو اضغط) على أي مربع لترى صكه ومالكه والإيجار المستحق الآن. زر ▶ عادي / ▶▶ سريع في الأعلى يضبط سرعة الحركة والكمبيوتر.']];
-function showRules(){open(`<h3>${T('How to play','طريقة اللعب')}</h3><div class="rules-l">${RULES.map(r=>`<div><p><b>${T(r[0],r[1])}</b></p><p>${T(r[2],r[3])}</p></div>`).join('')}</div>
+function hrText(){const r=rl(),it=[[`Everyone starts with ${sr(r.cash)}.`,`يبدأ كل لاعب بـ${sa(r.cash)}.`],
+ r.jp&&['Free Parking jackpot: taxes, card fees and Jail fines go into a pot on Free Parking; land there to collect it.','جائزة الموقف المجاني: الضرائب ورسوم البطاقات وغرامات السجن تُجمع على الموقف المجاني، ومن يقف عليه يأخذها.'],
+ r.go2&&[`Land exactly on GO: collect double salary (${sr(400)}).`,`الوقوف على انطلق تمامًا: راتب مضاعف (${sa(400)}).`],
+ r.auc?['A land nobody buys goes to auction.','الأرض التي لا يشتريها أحد تُطرح في المزاد.']:['No auctions: a land you decline stays with the bank.','بلا مزاد: الأرض التي تتركها تبقى للبنك.'],
+ r.jr&&['No rent is collected while the owner is in Jail.','لا يُحصَّل إيجار والمالك في السجن.']].filter(Boolean);
+ return [it.map(x=>x[0]).join(' '),it.map(x=>x[1]).join(' ')]}
+function showRules(){open(`<h3>${T('How to play','طريقة اللعب')}</h3><div class="rules-l">${[...RULES,['House rules (this game)','القواعد الإضافية (هذه اللعبة)',...hrText()]].map(r=>`<div><p><b>${T(r[0],r[1])}</b></p><p>${T(r[2],r[3])}</p></div>`).join('')}</div>
  <div class="mb"><a class="pdfbtn" href="how_to_play.pdf" target="_blank" rel="noopener" download>${T('Full rules (PDF)','القواعد الكاملة (PDF)')}</a><button data-act="close">${T('Got it','فهمت')}</button></div>`,'rules')}
 
 // ---------- hover card on board squares (mouse / pen only; touch keeps tap → deed) ----------
 function tipHTML(i){const s=D.sp[i];
  if(!['p','st','ut'].includes(s.t))return null;
  const o=S?S.own[i]:-1;let due='';
- if(S&&o>=0){const r=S.m[i]?0:s.t==='ut'?null:rentOf(i);
+ if(S&&o>=0){const r=S.m[i]||(rl().jr&&S.pl[o].jail)?0:s.t==='ut'?null:rentOf(i);
   due=s.t==='ut'&&!S.m[i]?T(`Rent now: ${cnt(o,'ut')===2?10:4}× dice`,`الإيجار الآن: ${a(cnt(o,'ut')===2?10:4)} أضعاف النرد`):T('Rent now: ','الإيجار الآن: ')+M(r)}
  return deedHTML(i)+(due?`<div class="due">${due}</div>`:'')}
 document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const c=e.target.closest&&e.target.closest('.cell'),tp=$('tip');
@@ -157,6 +164,7 @@ document.addEventListener('click',e=>{
  if(x==='undo'&&UNDO&&S&&!P().cpu&&!ANIM.on){S=JSON.parse(UNDO);UNDO=null;syncVis();close();return go()}
  if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno'].includes(x)||x.startsWith('au'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
+ if(/^hr(c\d+|jp|go2|auc|jr)$/.test(x)){const k=x.slice(2);if(k[0]==='c')HR.cash=+k.slice(1);else HR[k]=!HR[k];if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;try{localStorage.setItem('spg-shuf',SHUF?'1':'0')}catch(_){}if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(/^tk\d$/.test(x)){readNames();const k=+x[2];TKPICK=TKPICK===k?-1:k;return showSetup()}
  if(/^tp\d$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x[2]);return showSetup()}
@@ -165,7 +173,7 @@ document.addEventListener('click',e=>{
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(/^t\d$/.test(x)){readNames();const k=+x[1],c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
- if(x==='start'){readNames();S=newState(playOrder(setup),limit);syncVis();UNDO=null;say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
+ if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);

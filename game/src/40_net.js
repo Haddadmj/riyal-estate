@@ -20,6 +20,8 @@ function validS(s){try{
   if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<4))p.tok=0;p.n=p.n.slice(0,24);
   if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
  if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
+ const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:[1000,1500,2000].includes(r.cash)?r.cash:RDEF.cash,jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr};
+ if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
  if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
  if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
  return true}catch(e){return false}}
@@ -126,7 +128,7 @@ async function showOnline(){
  ${NETX.cfg.map(seatCfgRow).join('')}
  <div class="mb"><button class="alt" data-act="netadd" ${NETX.cfg.length>=4?'disabled':''}>${T('+ Seat','+ مقعد')}</button><button class="alt" data-act="netrem" ${NETX.cfg.length<=2?'disabled':''}>${T('− Seat','− مقعد')}</button></div>
  <div class="mb">${[[20,'20 rounds','٢٠ جولة'],[30,'30 rounds','٣٠ جولة'],[0,'Classic','كلاسيكية']].map(([v,e,r])=>`<button class="tgl" data-act="netlen${v}" aria-pressed="${NETX.lim===v}">${T(e,r)}</button>`).join('')}</div>
- ${shufBtn()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
+ ${hrUI()}${shufBtn()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
  <input id="njcode" class="nin" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
@@ -162,7 +164,7 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  m=x.match(/^nett(\d)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;showOnline();return true}
  if(x==='netcreate'){netReadCfg();(async()=>{const code=netCode(),cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));
   try{localStorage.setItem('spg-name',NETX.cfg[0].n)}catch(e){}
-  S=newState(cfg,NETX.lim);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
+  S=newState(cfg,NETX.lim,HR);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
   say(`Room ${code} created — waiting for players.`,`أُنشئت الغرفة ${code} — بانتظار اللاعبين.`);
   if(!await netConnect(code,true)){showOnline();return}go();showLobby()})();return true}
  if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=(($('njname')||{}).value||'').trim().slice(0,16);
