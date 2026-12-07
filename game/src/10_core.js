@@ -67,8 +67,14 @@ function applyCard(){
  if(e.collect){others.forEach(q=>{const v=Math.min(q.cash,e.collect);q.cash-=v;p.cash+=v});return finish()}
  finish();
 }
-function roll(){
- const d=[1+(Math.random()*6|0),1+(Math.random()*6|0)],p=P();S.dice=d;fxDice();
+const dice2=()=>[1+(Math.random()*6|0),1+(Math.random()*6|0)];
+function roll(){if(NET.rolling)return;const srv=NET.dice&&NET.dice();if(!srv){delete S.dseq;return roll2(dice2())}
+ const k=S.cur,sq=S.seq;NET.rolling=true;   // online room with server dice: wait for the server, fall back to a local roll
+ srv.then(r=>r,e=>(console.warn('server dice failed',e),null)).then(r=>{NET.rolling=false;if(!S||S.seq!==sq||S.cur!==k||S.ph!=='roll')return;
+  if(r&&Number.isInteger(r.seq)&&Array.isArray(r.d)){S.dseq=r.seq;return roll2(r.d)}
+  delete S.dseq;say('Server dice unavailable — rolled on this device.','نرد الخادم غير متاح — رُمي على هذا الجهاز.');roll2(dice2())})}
+function roll2(d){
+ const p=P();S.dice=d;fxDice();
  say(`${nm(p)} rolled ${d[0]} + ${d[1]}.`,`${nm(p)} رمى ${a(d[0])} + ${a(d[1])}.`);
  if(p.jail){
   if(d[0]===d[1]){p.jail=false;S.again=false;say(`Doubles — ${nm(p)} is free!`,`رقمان متشابهان — خرج ${nm(p)} من السجن!`);return move(d[0]+d[1])}

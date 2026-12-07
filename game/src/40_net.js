@@ -1,6 +1,6 @@
 // ---------- online rooms: db doc rooms/<CODE> carries the game, named room spg-<code> carries presence ----------
 const NETX={db:null,room:null,rm:null,code:null,unsubs:[],peers:[],wBusy:false,wPend:false,qAcc:null,lastHostSeen:0,ready:false,
- claimed:{},cfg:null,lim:null,err:''};
+ claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[]};
 const CAP=async n=>{try{return window.claude&&typeof window.claude.use==='function'?await window.claude.use(n):null}catch(e){return null}};
 (()=>{const m0=NET.mine,r0=NET.runsCpu;  // no moves while a room is still in its lobby
  NET.mine=function(pid){if(this.on&&S&&S.lobby)return false;return m0.call(this,pid)};
@@ -35,6 +35,13 @@ async function netWrite(){if(NETX.wBusy)return;NETX.wBusy=true;
   const body={v:1,code:NETX.code,seq:S.seq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};
   try{await NETX.db.doc('rooms/'+NETX.code).set(body)}catch(e){if(e&&e.code==='unavailable'){await sleep(400+Math.random()*400);NETX.wPend=true}else{NETX.err=(e&&e.code)||'error';console.warn('room write failed',e)}}
   await sleep(250)}}finally{NETX.wBusy=false}}
+// ---- server dice (VPS shim: room.roll/rollAt): the acting device rolls on the server; everyone else checks S.dice against the server's log ----
+NET.dice=function(){const r=NETX.rm;if(!this.on||!r||typeof r.roll!=='function')return null;
+ return Promise.race([r.roll(),sleep(4000).then(()=>Promise.reject({code:'timeout'}))])};
+async function netCheckDice(sq,d,who){let bad=!Number.isInteger(sq)||sq<=NETX.dseq;   // missing (local roll) or replayed seq
+ if(!bad){NETX.dseq=sq;try{const r=await Promise.race([NETX.rm.rollAt(sq),sleep(5000).then(()=>null)]);bad=!!r&&!(r.d[0]===d[0]&&r.d[1]===d[1])}catch(e){bad=e&&e.code==='not-found'}}
+ if(!bad)return;NETX.warn.unshift({en:`⚠ Dice not from server: ${who} rolled ${d[0]} + ${d[1]}.`,ar:`⚠ النرد ليس من الخادم: ${who} رمى ${a(d[0])} + ${a(d[1])}.`});NETX.warn.length=Math.min(NETX.warn.length,5);render()}
+EXT_RENDER.push(()=>{const l=$('log');if(NET.on&&l&&NETX.warn.length)l.insertAdjacentHTML('afterbegin',NETX.warn.map(w=>`<p class="nerr"><span class="en">${w.en}</span><span class="ar">${w.ar}</span></p>`).join(''))});
 // ---- receiving ----
 function netApply(body,force){
  if(!body||body.code!==NETX.code||(body.from===DEV&&!force)||!validS(body.S))return;
@@ -44,6 +51,7 @@ function netApply(body,force){
   if(inc.seq===cur.seq){const owner=cur.pl[actor()],prefer=(owner&&owner.dev===body.from)||body.from===cur.hostDev;
    if(!prefer||JSON.stringify(inc)===JSON.stringify(cur))return;console.warn('room: two updates with seq',inc.seq,'— keeping',body.from)}}
  const fresh=!cur||cur.code!==NETX.code||cur.pl.length!==inc.pl.length;
+ if(!fresh&&!inc.lobby&&NETX.rm&&typeof NETX.rm.rollAt==='function'&&(validQ(body.q).dice||inc.dseq!==cur.dseq||inc.dice+''!==cur.dice+''))netCheckDice(inc.dseq,inc.dice.slice(),nm(inc.pl[inc.cur]));
  NET.applying=true;
  try{S=inc;NET.host=S.hostDev===DEV;
   if(fresh)syncVis();else{UIQ=validQ(body.q);if(VIS.length!==S.pl.length)syncVis()}
@@ -77,7 +85,7 @@ setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code||NET.host||S.over)
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
- NETX.room=NETX.room||await CAP('room');NETX.code=code;NET.on=true;SAVE_KEY='spg-room-'+code;
+ NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.warn=[];NET.on=true;SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
  NETX.unsubs.push(ref.onSnapshot(s=>{if(s.exists)netApply(s.data())},e=>{NETX.err=e&&e.code;netPill()}));

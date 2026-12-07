@@ -1,7 +1,7 @@
 // Riyal Estate — self-hosted backend: static files + WebSocket "db" (docs/collections) + "room" (presence).
 // Replaces claude.ai's room/db capabilities for a VPS install. Node >= 18, one dependency: ws.
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws');
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws');
 const PORT = +process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUB = path.join(__dirname, 'public'), MAX_MSG = 512 * 1024, ROOM_TTL_DAYS = +process.env.ROOM_TTL_DAYS || 30;
 fs.mkdirSync(DATA, { recursive: true });
@@ -15,6 +15,8 @@ const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => {
   const tmp = DOCS_FILE + '.tmp'; fs.writeFile(tmp, JSON.stringify(docs), e => { if (!e) fs.rename(tmp, DOCS_FILE, () => {}) }) }, 800) };
 // only these paths are allowed: rooms/<CODE> and rooms/<CODE>/claims/<DEV>
 const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}(\/claims\/[A-Za-z0-9_-]{1,40})?$/, COL_RE = /^rooms\/[A-Z0-9-]{3,16}\/claims$/;
+// server dice: per-room roll log under docs['dice/<room>'] = {data:{next,log:[{seq,d,at}]}}; DOC_RE keeps it out of reach of set/get
+const DICE_MAX = 500;
 const parentOf = p => p.slice(0, p.lastIndexOf('/'));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 
@@ -59,6 +61,10 @@ wss.on('connection', ws => {
         if (!rooms.has(r)) rooms.set(r, new Map()); rooms.get(r).set(ws, { id: ws.cid, presence: null }); ws.rooms.add(r); ack({ self: ws.cid, peers: peersOf(r) }); return broadcastPeers(r) }
       if (t === 'pres') { const r = rooms.get(m.room), me = r && r.get(ws); if (!me) return err('not-joined');
         if (JSON.stringify(m.data || null).length > 4096) return err('too-large'); me.presence = m.data || null; ack(); return broadcastPeers(m.room) }
+      if (t === 'roll' || t === 'dice') { const r = String(m.room || ''), k = 'dice/' + r; if (!ws.rooms.has(r)) return err('not-joined');
+        if (t === 'dice') { const e = docs[k] && docs[k].data.log.find(x => x.seq === m.seq); return e ? ack({ seq: e.seq, d: e.d }) : err('not-found') }
+        const L = (docs[k] = docs[k] || { data: { next: 1, log: [] } }), e = { seq: L.data.next++, d: [crypto.randomInt(1, 7), crypto.randomInt(1, 7)], at: Date.now() };
+        L.at = e.at; L.data.log.push(e); if (L.data.log.length > DICE_MAX) L.data.log.splice(0, L.data.log.length - DICE_MAX); persist(); return ack({ seq: e.seq, d: e.d }) }
       if (t === 'leave') { leaveRoom(ws, m.room); ws.rooms.delete(m.room); return ack() }
       err('unknown');
     } catch (e) { err('internal') }
