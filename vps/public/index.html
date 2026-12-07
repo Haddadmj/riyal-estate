@@ -1117,6 +1117,8 @@ async function showOnline(){
  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
  <input id="njcode" class="nin" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
+ <input id="njname" class="nin" placeholder="${esc(T('Your name (optional)','اسمك (اختياري)').replace(/<[^>]+>/g,' ').trim())}" maxlength="16" value="${esc(myName())}" aria-label="Your name (optional)">
+ <p class="meta">${T('Your name finds your seat if the host already named it.','يساعد اسمك في إيجاد مقعدك إذا سمّاه المضيف.')}</p>
  <p class="nerr" id="nerr"></p>
  <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;
@@ -1151,13 +1153,14 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
   S=newState(cfg,NETX.lim,HR);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
   say(`Room ${code} created — waiting for players.`,`أُنشئت الغرفة ${code} — بانتظار اللاعبين.`);
   if(!await netConnect(code,true)){showOnline();return}go();showLobby()})();return true}
- if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=myName();
+ if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=(($('njname')||{}).value||'').trim().slice(0,16);
   const er=$('nerr');if(!okCode(code)){if(er)er.innerHTML=T('Enter a code like ABC-234.','أدخل رمزًا مثل ABC-234.');return true}
   (async()=>{if(er)er.innerHTML=T('Joining…','جارٍ الانضمام…');const db=NETX.db||await CAP('db');NETX.db=db;
    let snap=null;try{snap=db&&await db.doc('rooms/'+code).get()}catch(e){}
    if(!snap||!snap.exists||!validS((snap.data()||{}).S)){const e2=$('nerr');if(e2)e2.innerHTML=T('Room not found — check the code.','لم يتم العثور على الغرفة — تحقق من الرمز.');return}
    NET.host=false;S=null;await netConnect(code,false);netApply(snap.data(),true);showLobby();
-   if(S&&!S.pl.some(p=>p.dev===DEV)){const back=S.pl.findIndex(p=>away(p)&&p.n.toLowerCase()===name.toLowerCase()),os=S.lobby?S.pl.filter(p=>!p.cpu&&!p.dev):[],free=os.length===1?S.pl.indexOf(os[0]):-1;if(back>=0||free>=0)netClaim(back>=0?back:free,name)}})();return true}
+   if(S&&!S.pl.some(p=>p.dev===DEV)){const me=p=>!!name&&p.n.toLowerCase()===name.toLowerCase(),os=S.lobby?S.pl.filter(p=>!p.cpu&&!p.dev):[],
+     pick=S.pl.find(p=>away(p)&&me(p))||os.find(me)||(os.length===1?os[0]:null)||(name?os.find(p=>dflt(p.n)):null);if(pick)netClaim(S.pl.indexOf(pick),name)}})();return true}
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
  m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n='Computer '+(+m[1]+1);go();showLobby()}return true}
  if(x==='netstart'&&NET.host&&S&&S.lobby&&!S.pl.some(p=>!p.cpu&&!p.dev)){S.lobby=false;close();say(`Online game started! ${nm(P())} goes first.`,`بدأت اللعبة أونلاين! يبدأ ${nm(P())}.`);go();return true}
