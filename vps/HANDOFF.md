@@ -101,15 +101,16 @@ Then `sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d YO
 - WebSocket `/ws`, JSON messages, with replies `{t:'ack'|'err', id}`:
   - `set {path,data}`, `get {path}`, `sub {path}` (pushes `{t:'doc',sub,data}`), `csub {path}` (pushes `{t:'col',sub,changes:[{type,id,data}]}`), `unsub {sub}`
   - `join {room}`, `pres {room,data}` (presence, at most 4 KB), `leave {room}`; the server pushes `{t:'peers',room,peers:[{id,presence}]}`
+  - `roll {room}` → `ack {seq,d:[1-6,1-6]}`: server dice from `crypto.randomInt`, appended to the room's roll log with an increasing `seq`. `dice {room,seq}` → `ack {seq,d}` looks up a past roll (`err not-found` if unknown or pruned). Both answer `err not-joined` unless this socket has joined `room`.
 - Allowed document paths: `rooms/<CODE>` (the whole game state, about 20–60 KB) and `rooms/<CODE>/claims/<deviceId>` (seat claims). Anything else is rejected.
-- State is kept in memory and written to `DATA_DIR/docs.json`, debounced and atomic (via a temp file plus rename). Rooms untouched for `ROOM_TTL_DAYS` (default 30) are pruned at startup.
+- State is kept in memory and written to `DATA_DIR/docs.json`, debounced and atomic (via a temp file plus rename). Roll logs live there too, under `dice/<room>` (last 500 rolls per room; not reachable through `set`/`get`). Rooms untouched for `ROOM_TTL_DAYS` (default 30) are pruned at startup.
 - Limits: 512 KB per message, about 60 messages per 15 s per connection (bursting to 120), and dead sockets are pinged and dropped.
 - Environment variables: `PORT` (8080), `DATA_DIR`, `ROOM_TTL_DAYS`.
 
 ## Security notes, to tell the user
 
 - There are **no accounts**. Anyone who can reach the site can create rooms, and anyone who knows a room code can join and play in it. That's fine for friends. To restrict access, add HTTP basic auth in Caddy (`basic_auth` with a hashed password from `caddy hash-password`) or nginx (`auth_basic`); it covers `/ws` too.
-- Dice are rolled on the acting player's device, so it's trust‑based, not cheat‑proof.
+- In online rooms on this server, dice come from the server: the acting device asks for a roll, stores its `seq` in the game state, and every other device checks the dice against the server's roll log, showing "Dice not from server" in the game log on a mismatch, a missing or reused `seq`, or a local fallback roll (used when the server doesn't answer within 4 s). This catches forged dice, but a cheater could still request several rolls and keep the best one, and the rest of the game state is still written by players' devices, so it is cheat‑resistant, not cheat‑proof. Pass‑and‑play and the claude.ai version roll on the device, and the "nearest utility" card's dice are always rolled on the device.
 - Run as non‑root, as both the Dockerfile and the systemd unit already do. Keep the OS and Node updated.
 
 ## Install as app

@@ -22,6 +22,8 @@
    return{presence:data=>{st.presence=data;return req({t:'pres',room:name,data}).then(()=>{})},
     onPeers:(cb)=>{st.cbs.add(cb);try{cb(st.peers)}catch(_){}return()=>st.cbs.delete(cb)},
     peers:()=>st.peers.slice(),
+    roll:()=>req({t:'roll',room:name}).then(m=>({seq:m.seq,d:m.d})),          // server dice (VPS only): new roll {seq,d}
+    rollAt:seq=>req({t:'dice',room:name,seq}).then(m=>({seq:m.seq,d:m.d})),  // look up a past roll by seq
     leave:()=>{rooms.delete(name);return req({t:'leave',room:name}).then(()=>{})}}}};
  connect();
  window.claude={use:async n=>n==='db'?db:n==='room'?room:null};
