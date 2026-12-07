@@ -52,7 +52,7 @@ function chartSVG(){
  S.pl.forEach((p,k)=>{const pts=hist.map((r,i)=>`${x(i).toFixed(1)},${y(r[k]||0).toFixed(1)}`).join(' ');
   g+=`<polyline points="${pts}" fill="none" stroke="${p.col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   ends.push({k,y:y(hist[n-1][k]||0)})});
- ends.sort((p,q)=>p.y-q.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<12)ends[i].y=ends[i-1].y+12;
+ ends.sort((p,q)=>p.y-q.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<12)ends[i].y=ends[i-1].y+12;for(let i=ends.length-1;i>=0;i--)ends[i].y=Math.min(ends[i].y,i<ends.length-1?ends[i+1].y-12:H-B);
  ends.forEach(e=>{const p=S.pl[e.k],nmx=String(p.n).slice(0,11);g+=`<circle cx="${x(n-1)}" cy="${y(hist[n-1][e.k]||0)}" r="3" fill="${p.col}"/><text x="${x(n-1)+6}" y="${Math.min(H-B,e.y)+3}" font-size="12" font-weight="700" fill="${p.col}">${esc(nmx)}</text>`});
  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth by round">${g}</svg>`}
 function showSummary(win,quiet){

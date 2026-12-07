@@ -9,7 +9,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const reduced=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
 function drawTokens(hop){
  D.sp.forEach((s,i)=>{const tk=$('tk'+i);if(!tk)return;
-  tk.innerHTML=S.pl.map((p,k)=>!p.out&&VIS[k]===i?tokHTML(p).replace('class="pc"',`class="pc${k===hop?' hop':''}" data-k="${k}"`):'').join('');
+  tk.innerHTML=S.pl.map((p,k)=>!p.out&&VIS[k]===i?tokHTML(p).replace('class="pc"',`class="pc${k===hop?' hop':''}" data-k="${k}"`):'').join('');tk.classList.toggle('many',tk.childElementCount>3);
   $('c'+i).classList.toggle('here',!S.over&&VIS[S.cur]===i)})}
 async function tumble(){SFX.play('dice');const d0=$('d0'),d1=$('d1');[d0,d1].forEach(e=>e&&e.classList.add('tum'));
  const n=reduced()?1:8;for(let f=0;f<n;f++){if(d0)d0.innerHTML=dieHTML(1+(Math.random()*6|0));if(d1)d1.innerHTML=dieHTML(1+(Math.random()*6|0));await sleep(pace(60))}

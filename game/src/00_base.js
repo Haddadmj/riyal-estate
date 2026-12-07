@@ -1,6 +1,7 @@
 const D = /*DATA*/;
 const NOTES=[[500,'#f8c99a','#b35a14'],[100,'#efe2c6','#8a6326'],[50,'#c4dcf2','#22609e'],[20,'#cfe8c4','#2f7a3c'],[10,'#fbefb0','#a8830d'],[5,'#f9d5dc','#b2405a'],[1,'#fbfaf4','#6b6b6b']];
-const PCOL=['#0d7a5f','#c0392b','#1d4fb8','#b8860b'];
+const PCOL=['#0d7a5f','#c0392b','#1d4fb8','#b8860b','#7b1fa2','#263238','#00838f','#ad1457','#6b7a12','#d35400'];
+const MAXP=8; // player cap (local, online, room check); up to PCOL.length / D.toks.length (10) works as is, higher needs more colours + tokens
 const AD='٠١٢٣٤٥٦٧٨٩', a=n=>String(n).replace(/\d/g,d=>AD[d]);
 const sr=n=>'SR '+n.toLocaleString('en-US'), sa=n=>a(n)+' ريال';
 const M=n=>`<span class="nE">${sr(n)}</span><span class="nA">${sa(n)}</span>`;
