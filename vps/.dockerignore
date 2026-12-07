@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+state
+.env
+.env.*
+!.env.example
+dist
+build
+coverage
+deploy-tmp
+artifacts
+*.log
+.DS_Store
+data

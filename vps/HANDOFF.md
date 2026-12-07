@@ -18,35 +18,29 @@ You are a Claude Code session on the user's VPS. Your job is to deploy this game
 | `server.js` | Node ≥ 18 server: serves `public/`, `GET /healthz`, and the WebSocket API at `/ws` (rooms, presence, saved room state) |
 | `package.json`, `package-lock.json` | One dependency: `ws` |
 | `shim.js` | Readable copy of the browser adapter (already inlined in `index.html`) |
-| `Dockerfile`, `docker-compose.yml`, `Caddyfile` | **Recommended** deploy: Node app plus Caddy for automatic HTTPS and WebSocket proxying |
+| `Dockerfile`, `compose.yaml`, `.dockerignore` | **Recommended** deploy: hardened container on `127.0.0.1:4042`, behind the host's nginx |
 | `saudi-property-game.service` | Alternative: systemd unit for running Node directly behind nginx |
 | `build_vps.py` | Used only on the build machine to regenerate `public/index.html`; not needed on the VPS |
 
 ## Before you start: confirm with the user
 
 1. **Domain name** (e.g. `game.example.com`). Its DNS A/AAAA record must already point at this VPS. Check with `dig +short <domain>` and compare it with `curl -4 -s ifconfig.me`. Without a domain, you can serve plain HTTP on the server's IP for testing only. Phones work, but use HTTPS for real use.
-2. **Ports 80 and 443** must be free. Check with `ss -ltnp | grep -E ':80 |:443 '`. If nginx, Apache or another proxy already owns them, use Option B or add a site to the existing proxy instead of starting Caddy. Do not stop someone else's web server without asking.
+2. **Ports 80 and 443** must be free. Check with `ss -ltnp | grep -E ':80 |:443 '`. If nginx, Apache or another proxy already owns them, add a site to that proxy (the nginx site in Option B shows the WebSocket headers needed). Do not stop someone else's web server without asking.
 3. Whether Docker is acceptable. If Docker isn't installed, ask before installing it.
 
-## Option A: Docker + Caddy (recommended)
+## Option A: Docker behind the host's nginx (recommended)
+
+`compose.yaml` runs the game in a hardened container (read-only filesystem, no capabilities, 512 MB limit) that listens only on `127.0.0.1:4042`. Room data is bind-mounted from `./state/data` next to `compose.yaml`. The host's nginx owns the domain and the certificate; use the nginx site from Option B with `proxy_pass http://127.0.0.1:4042;`, then run certbot.
 
 ```bash
-# 1. Put the bundle in place
-sudo mkdir -p /opt && cd /opt
-sudo unzip ~/saudi_property_game_vps.zip     # creates /opt/saudi-property-game
-cd /opt/saudi-property-game
-
-# 2. Set the domain
-sudo sed -i 's/game.example.com/YOUR.DOMAIN/' Caddyfile
-
-# 3. Build and start
-sudo docker compose up -d --build
-sudo docker compose ps
-sudo docker compose logs -f --tail=50     # Caddy should report obtaining a certificate
+cd <folder containing compose.yaml>
+mkdir -p state/data
+docker compose up -d --build
+docker compose ps        # should say (healthy)
+curl -s 127.0.0.1:4042/healthz   # -> ok
 ```
 
-- Game data (room state) lives in the Docker volume `game-data`, at `/data/docs.json` inside the container. Certificates live in `caddy-data`.
-- Open the firewall if one is active: `sudo ufw allow 80,443/tcp`. Also check the cloud provider's security group.
+To test on another port first: `HOST_PORT=39999 docker compose up -d --build`.
 
 ## Option B: systemd + an existing nginx
 
@@ -109,7 +103,7 @@ Then `sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d YO
 
 ## Security notes, to tell the user
 
-- There are **no accounts**. Anyone who can reach the site can create rooms, and anyone who knows a room code can join and play in it. That's fine for friends. To restrict access, add HTTP basic auth in Caddy (`basic_auth` with a hashed password from `caddy hash-password`) or nginx (`auth_basic`); it covers `/ws` too.
+- There are **no accounts**. Anyone who can reach the site can create rooms, and anyone who knows a room code can join and play in it. That's fine for friends. To restrict access, add HTTP basic auth in nginx (`auth_basic`); it covers `/ws` too.
 - In online rooms on this server, dice come from the server: the acting device asks for a roll, stores its `seq` in the game state, and every other device checks the dice against the server's roll log, showing "Dice not from server" in the game log on a mismatch, a missing or reused `seq`, or a local fallback roll (used when the server doesn't answer within 4 s). This catches forged dice, but a cheater could still request several rolls and keep the best one, and the rest of the game state is still written by players' devices, so it is cheat‑resistant, not cheat‑proof. Pass‑and‑play and the claude.ai version roll on the device, and the "nearest utility" card's dice are always rolled on the device.
 - Run as non‑root, as both the Dockerfile and the systemd unit already do. Keep the OS and Node updated.
 
@@ -125,7 +119,7 @@ The VPS page is installable (phones and desktop) and opens offline for pass‑an
 
 ## Backups and updates
 
-- **Backup:** copy `docs.json` from `DATA_DIR`. For Docker: `docker compose cp game:/data/docs.json ./docs-backup.json`.
+- **Backup:** copy `docs.json` from `DATA_DIR`. For Docker it is `state/data/docs.json` next to `compose.yaml`.
 - **Update the game:** replace `public/index.html` with a new build, then `docker compose up -d --build`, or `systemctl restart saudi-property-game`. Saved rooms survive. Players' in‑browser pass‑and‑play saves live in each browser's localStorage and are unaffected.
 
 ## Troubleshooting
@@ -133,7 +127,7 @@ The VPS page is installable (phones and desktop) and opens offline for pass‑an
 | Symptom | Likely cause / fix |
 |---|---|
 | "Online rooms aren't available" | `/ws` is not reachable. Check the proxy's WebSocket upgrade headers (nginx), check that the page is on `https://` with the socket on `wss://`, and check the firewall |
-| Caddy fails to get a certificate | DNS doesn't point at this VPS yet, or port 80 is blocked or already in use |
+| certbot fails to get a certificate | DNS doesn't point at this VPS yet, or port 80 is blocked |
 | Players out of sync after the server restarts | Everyone reloads the page. They rejoin their seats automatically (seats are remembered per browser) |
 | `EACCES` writing `docs.json` | `DATA_DIR` is not owned by the service user (`spg` for systemd, `node` in Docker) |
 
