@@ -46,7 +46,7 @@ async function animate(){if(!S)return;if(ANIM.on){ANIM.again=true;return}ANIM.on
   if(UIQ.tx.length||S.pl.some((p,k)=>Math.round(p.cash)!==Math.round(DISPC[k])))await moneyFx();
  }while(ANIM.again||UIQ.dice||UIQ.path.length)}catch(e){console.error(e)}
  ANIM.on=false;DISPC=S.pl.map(p=>p.cash);render();
- if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy){busy=true;setTimeout(cpuAct,pace(S.ph==='roll'?700:950))}}
+ if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;setTimeout(cpuAct,pace(S.ph==='roll'?700:950))}}
 // card reveal: deck back slides in, then flips to the front
 function cardHTML(k,idx,auto){const c=D[k][idx],col=k==='ch'?'#f08a24':'#1f8a8a',ic=k==='ch'?'<svg viewBox="0 0 24 24"><text x="12" y="19" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Playfair Display,serif">?</text></svg>':D.sp[2].icon;
  const title=k==='ch'?T('CHANCE','الحظ'):T('COMMUNITY FUND','صندوق المجتمع');

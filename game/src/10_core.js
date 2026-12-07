@@ -75,7 +75,7 @@ function applyCard(){
 const dice2=()=>[1+(Math.random()*6|0),1+(Math.random()*6|0)];
 function roll(){if(NET.rolling)return;const srv=NET.dice&&NET.dice();if(!srv){delete S.dseq;return roll2(dice2())}
  const k=S.cur,sq=S.seq;NET.rolling=true;   // online room with server dice: wait for the server, fall back to a local roll
- srv.then(r=>r,e=>(console.warn('server dice failed',e),null)).then(r=>{NET.rolling=false;if(!S||S.seq!==sq||S.cur!==k||S.ph!=='roll')return;
+ srv.then(r=>r,e=>(console.warn('server dice failed',e),null)).then(r=>{NET.rolling=false;if(!S||S.seq!==sq||S.cur!==k||S.ph!=='roll')return animate(); // stale roll: re-run animate so a computer's turn is scheduled again
   if(r&&Number.isInteger(r.seq)&&Array.isArray(r.d)){S.dseq=r.seq;return roll2(r.d)}
   delete S.dseq;say('Server dice unavailable — rolled on this device.','نرد الخادم غير متاح — رُمي على هذا الجهاز.');roll2(dice2())})}
 function roll2(d){
