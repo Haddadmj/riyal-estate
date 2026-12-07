@@ -13,6 +13,16 @@ Needs Node ≥ 18 and Python 3.
 
 Health check: `curl localhost:8080/healthz` prints `ok`. Room state is saved to `vps/data/docs.json`. Stop with Ctrl+C.
 
+## Deploy (https://riyal.mhaddad.dev)
+
+Runs on the mhaddad.dev VPS as the fleet stack `riyal` (`vps/compose.yaml`, `127.0.0.1:4042`, host nginx + Let's Encrypt). Needs Tailscale on.
+
+1. Rebuild after game changes: `python3 game/build.py && python3 vps/build_vps.py`
+2. Commit, then `git push fleet main`. The server builds `vps/` and restarts the container; a failed build keeps the old one running.
+3. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
+
+Room data: `~apps/stacks/riyal/state/data/docs.json` on the server.
+
 ## game/ — the web game (single-file HTML build)
 - `src/*.js` are concatenated in filename order into ONE `{ ... }` block inside `shell.html` by `build.py` (all modules share scope).
   - `00_base.js` state, helpers, hooks (NET, DEV, actor(), stat(), SAVE_KEY)
