@@ -4,3 +4,4 @@ node_modules/
 *.blend1
 vps/data/
 __pycache__/
+.claude/worktrees/
