@@ -53,7 +53,7 @@ function render(){
  $('acts').innerHTML=ac;
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
- $('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
+ $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
   return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
@@ -110,7 +110,7 @@ function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX
 let setup=[{n:'Player 1',cpu:false},{n:'Computer',cpu:true}],limit=30;
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3><p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
- <div class="mb"><button class="alt" data-act="addp" ${setup.length>=4?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
+ <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
  <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
  <div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
@@ -166,13 +166,13 @@ document.addEventListener('click',e=>{
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
  if(/^hr(c\d+|jp|go2|auc|jr)$/.test(x)){const k=x.slice(2);if(k[0]==='c')HR.cash=+k.slice(1);else HR[k]=!HR[k];if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;try{localStorage.setItem('spg-shuf',SHUF?'1':'0')}catch(_){}if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
- if(/^tk\d$/.test(x)){readNames();const k=+x[2];TKPICK=TKPICK===k?-1:k;return showSetup()}
- if(/^tp\d$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x[2]);return showSetup()}
+ if(/^tk\d+$/.test(x)){readNames();const k=+x.slice(2);TKPICK=TKPICK===k?-1:k;return showSetup()}
+ if(/^tp\d+$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x.slice(2));return showSetup()}
  if(x==='newgame')return showSetup();if(x==='rules')return showRules();
  if(x==='addp'){readNames();setup.push({n:'Computer '+setup.length,cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
- if(/^t\d$/.test(x)){readNames();const k=+x[1],c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
+ if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
  if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}

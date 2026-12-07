@@ -64,6 +64,7 @@ body.l-both .deed td .ar,body.l-both .df .ar,body.l-both .mod p .ar,body.l-both 
 .tk{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:2px;align-items:center;justify-content:center;align-content:center;pointer-events:none;z-index:2}
 .pc{width:calc(4.4cqw);height:calc(4.4cqw);border-radius:50%;border:2px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.5);display:grid;place-items:center;color:#fff;transition:transform .3s}
 .pc svg{width:80%;height:80%}
+.tk.many .pc{width:3cqw;height:3cqw;border-width:1px} /* 4+ tokens on one square (GO, Jail): shrink so up to 10 fit */
 .c-go{color:var(--red);font:900 calc(5cqw)/1 "Playfair Display",serif}
 .cs{font-size:calc(1.3cqw);font-weight:700;margin-top:4%}
 @container (max-width:560px){.nm,.pr,.cs{display:none}.band{height:28%}}
@@ -95,6 +96,7 @@ body.l-ar .acts button .ar,body.l-en .acts button .en{display:inline}
 .wal{display:flex;flex-wrap:wrap;gap:6px}
 .nt{position:relative;width:46px;height:24px;border-radius:3px;border:1.5px solid;display:grid;place-items:center;font:900 11px/1 "Playfair Display",serif}
 .nt b{position:absolute;top:-8px;right:-8px;background:#111;color:#fff;border-radius:9px;font:700 11px/1 Cairo;padding:3px 5px}
+.players.many{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px}.players.many .pl{padding:8px 10px;gap:4px}.players.many .wal{display:none}.players.many .cash{font-size:18px}.players.many .ph{flex-wrap:wrap;gap:2px 8px}.players.many .ph .pc{width:32px;height:32px}.players.many .ph b{font-size:16px}.players.many .ph .meta{flex-basis:100%} /* 5+ players: compact panels */
 .chips{display:flex;flex-wrap:wrap;gap:3px}.chip{width:14px;height:20px;border-radius:2px;border:1px solid #0004}.chip.m{opacity:.35}
 .meta{font-size:13px;color:var(--mute)}
 .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
