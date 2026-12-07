@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <!-- Riyal Estate app icon: gold palm in a gold coin ring on felt green. Content stays inside the maskable safe zone (r=205). -->
+ <defs><radialGradient id="g" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#127a62"/><stop offset="1" stop-color="#0a4537"/></radialGradient></defs>
+ <rect width="512" height="512" fill="url(#g)"/>
+ <circle cx="256" cy="256" r="176" fill="none" stroke="#e0a526" stroke-width="14"/>
+ <circle cx="256" cy="256" r="152" fill="none" stroke="#e0a526" stroke-width="4" opacity=".55"/>
+ <g fill="#e0a526">
+  <path d="M248 202 C244 260 238 310 222 362 L252 362 C262 310 266 258 264 202 Z"/>
+  <path d="M256 196 C226 160 180 150 140 170 C182 168 214 178 250 204 Z"/>
+  <path d="M256 196 C286 160 332 150 372 170 C330 168 298 178 262 204 Z"/>
+  <path d="M254 200 C220 190 176 204 152 244 C186 220 220 210 252 208 Z"/>
+  <path d="M258 200 C292 190 336 204 360 244 C326 220 292 210 260 208 Z"/>
+  <path d="M256 198 C240 168 236 134 252 108 C252 140 258 168 262 198 Z"/>
+  <circle cx="244" cy="214" r="9"/><circle cx="262" cy="216" r="9"/><circle cx="253" cy="228" r="8"/>
+  <rect x="186" y="358" width="140" height="12" rx="6"/>
+ </g>
+</svg>

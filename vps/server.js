@@ -16,7 +16,7 @@ const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => {
 // only these paths are allowed: rooms/<CODE> and rooms/<CODE>/claims/<DEV>
 const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}(\/claims\/[A-Za-z0-9_-]{1,40})?$/, COL_RE = /^rooms\/[A-Z0-9-]{3,16}\/claims$/;
 const parentOf = p => p.slice(0, p.lastIndexOf('/'));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json' };
 
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok') }

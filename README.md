@@ -32,6 +32,7 @@ Health check: `curl localhost:8080/healthz` prints `ok`. Room state is saved to 
 - `server.js` (Node ≥18 + ws) replaces claude.ai's room/db; `shim.js` is the browser adapter.
 - `python3 vps/build_vps.py` regenerates `vps/public/index.html` from `game/index.html` (build the game first).
 - Deploy instructions: `vps/HANDOFF.md`.
+- Install as app: the VPS page has a web app manifest, icons and a service worker (`public/manifest.webmanifest`, `public/sw.js`), so it can be installed on phones and desktop and opens offline for pass-and-play. Needs HTTPS (or localhost). Icons are rendered from `icons/icon.svg` by `make_icons.py`. Details: "Install as app" in `vps/HANDOFF.md`.
 
 ## print/ — printable PDF generators (Python + headless Chrome via Playwright)
 - `build.py` (base money/deeds design), `kit.py` + `kit.css` (full print-and-play kit, modes en/ar/both), `icons.py` (land drawings),

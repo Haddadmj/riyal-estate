@@ -112,6 +112,16 @@ Then `sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d YO
 - Dice are rolled on the acting player's device, so it's trust‑based, not cheat‑proof.
 - Run as non‑root, as both the Dockerfile and the systemd unit already do. Keep the OS and Node updated.
 
+## Install as app
+
+The VPS page is installable (phones and desktop) and opens offline for pass‑and‑play. Online rooms still need the network.
+
+- Files in `public/`: `manifest.webmanifest`, `sw.js` (service worker), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`. `build_vps.py` adds the manifest/icon/meta tags, the service‑worker registration and the install button to `index.html` (the claude.ai build gets none of this).
+- **Needs HTTPS** (or `localhost`): browsers only register service workers and offer install on a secure origin. Plain HTTP on the server's IP plays fine but can't be installed.
+- Android/desktop Chrome and Edge: an **Install app · ثبّت التطبيق** button appears in the header when the browser offers installation. iOS Safari: a small hint says Share → Add to Home Screen (tap it to hide).
+- `sw.js` fetches the page and files from the network first, so updates arrive on the next online load; the cached copy is used only offline. `/ws` and `/healthz` are never cached.
+- Icon source: `icons/icon.svg`. After changing it, run `print/.venv/bin/python vps/make_icons.py` from the repo root.
+
 ## Backups and updates
 
 - **Backup:** copy `docs.json` from `DATA_DIR`. For Docker: `docker compose cp game:/data/docs.json ./docs-backup.json`.
