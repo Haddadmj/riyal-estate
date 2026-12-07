@@ -1041,7 +1041,8 @@ async function netConnect(code,asHost){
  SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
- NETX.unsubs.push(ref.onSnapshot(s=>{if(s.exists)netApply(s.data())},e=>{NETX.err=e&&e.code;netPill()}));
+ let seen=false;  // room doc that existed and then vanished = deleted by the admin
+ NETX.unsubs.push(ref.onSnapshot(s=>{if(s.exists){seen=true;netApply(s.data())}else if(seen&&NETX.code===code)netLeave().then(()=>{if(S){say(`Room ${code} was closed.`,`أُغلقت الغرفة ${code}.`);render()}})},e=>{NETX.err=e&&e.code;netPill()}));
  NETX.unsubs.push(NETX.db.collection('rooms/'+code+'/claims').onSnapshot(netClaims,()=>{}));
  if(NETX.room){try{NETX.rm=await NETX.room.join('spg-'+code.toLowerCase());NETX.unsubs.push(NETX.rm.onPeers(netPeersChanged,()=>{}));netPresence()}catch(e){NETX.rm=null}}
  NETX.lastHostSeen=Date.now();netPill();return true}
@@ -1083,7 +1084,7 @@ async function showOnline(){
  ${hrUI()}${shufBtn()}${preSaveRow()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
- <input id="njcode" class="nin" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
+ <input id="njcode" class="nin" value="${esc(NETX.joinCode||'')}" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
  <input id="njname" class="nin" placeholder="${esc(T('Your name (optional)','اسمك (اختياري)').replace(/<[^>]+>/g,' ').trim())}" maxlength="16" value="${esc(myName())}" aria-label="Your name (optional)">
  <p class="meta">${T('Your name finds your seat if the host already named it.','يساعد اسمك في إيجاد مقعدك إذا سمّاه المضيف.')}</p>
  <p class="nerr" id="nerr"></p>
@@ -1153,6 +1154,9 @@ async function netLook(tok,col){const k=S?S.pl.findIndex(p=>p.dev===DEV):-1;if(k
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
  try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t claim the seat — you may only have view access.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
+// link ?join=CODE (admin page) opens the join form with the code filled in
+setTimeout(()=>{const c=(new URLSearchParams(location.search).get('join')||'').toUpperCase();if(!okCode(c))return;history.replaceState(null,'',location.pathname);
+ if(NET.on&&NETX.code===c)return;NETX.joinCode=c;freshSetup(1);showOnline();const i=$('njcode');if(i)i.scrollIntoView({block:'center'})},300);
 // rejoin a remembered room after a refresh
 setTimeout(async()=>{let r=null;try{r=JSON.parse(localStorage.getItem('spg-room')||'null')}catch(e){}
  if(!r||!okCode(r.code))return;const db=await CAP('db');if(!db)return;NETX.db=db;
