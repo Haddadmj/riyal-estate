@@ -223,7 +223,8 @@ const MAXP=8; // player cap (local, online, room check); up to PCOL.length / D.t
 const AD='٠١٢٣٤٥٦٧٨٩', a=n=>String(n).replace(/\d/g,d=>AD[d]);
 const sr=n=>'SR '+n.toLocaleString('en-US'), sa=n=>a(n)+' ريال';
 const M=n=>`<span class="nE">${sr(n)}</span><span class="nA">${sa(n)}</span>`;
-const T=(en,ar)=>`<span class="en">${en}</span><span class="ar">${ar}</span>`;
+// Arabic text: " · " looks like the zero digit (٢٠ · reads as ٢٠٠), so use the Arabic comma
+const T=(en,ar)=>`<span class="en">${en}</span><span class="ar">${String(ar).replace(/ · /g,'، ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const EFF={ch:[{mv:0},{mv:39},{mv:32},{mv:9},{near:'st'},{near:'st'},{near:'ut'},{gain:50},{free:1},{back:3},{jail:1},{rep:[25,100]},{pay:15},{mv:5},{payall:50},{gain:150}],
