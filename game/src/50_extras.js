@@ -75,7 +75,6 @@ const winner=()=>S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];
 EXT_ACTS.push(x=>{if(x!=='xresults'||!S||!S.over)return false;const w=winner();if(w)showSummary(w,1);return true});
 function rematch(){
  const cfg=S.pl.map(p=>({n:p.n,cpu:p.cpu,lvl:p.cpu?p.lvl:undefined,dev:p.dev||null,k:Math.max(0,PCOL.indexOf(p.col)),t:p.tok}));
- setup=cfg.map(c=>({n:c.n,cpu:c.cpu,lvl:c.lvl,t:c.t}));limit=S.limit||0;HR={...rl()};
  S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;close();
  say(`Rematch! ${nm(P())} goes first.`,`مباراة جديدة! يبدأ ${nm(P())}.`);busy=false;go()}
 

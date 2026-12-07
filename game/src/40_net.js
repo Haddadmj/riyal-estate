@@ -97,7 +97,7 @@ async function netConnect(code,asHost){
 async function netLeave(){NETX.unsubs.forEach(u=>{try{u()}catch(e){}});NETX.unsubs=[];
  if(NETX.rm){try{await NETX.rm.leave()}catch(e){}}NETX.rm=null;NET.on=false;NET.host=true;NETX.code=null;NETX.peers=[];
  try{localStorage.removeItem('spg-room')}catch(e){}SAVE_KEY='spg-state';
- if(S){delete S.code;delete S.hostDev;S.lobby=false;S.pl.forEach(p=>p.dev=null)}busy=false;close();netPill();if(S)go();else showSetup()}
+ if(S){delete S.code;delete S.hostDev;S.lobby=false;S.pl.forEach(p=>p.dev=null)}busy=false;close();netPill();if(S)go();else{freshSetup();showSetup()}}
 // ---- UI ----
 document.head.insertAdjacentHTML('beforeend',`<style>
 .netb{background:rgba(255,255,255,.16);color:#fff;font-size:14px}
@@ -119,7 +119,6 @@ const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?'Player '+(k+1):'Host')})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
- if(!NETX.cfg){NETX.cfg=[{n:myName()||'Host',cpu:false},{n:'Friend',cpu:false},{n:'Computer',cpu:true,lvl:'normal'}];NETX.lim=30}
  open(`<h3>${T('Play online','العب أونلاين')}</h3><p class="meta">${T('Checking online play…','جارٍ التحقق من اللعب أونلاين…')}</p>`,'online');
  NETX.db=NETX.db||await CAP('db');
  if(!NETX.db){open(`<h3>${T('Play online','العب أونلاين')}</h3><p>${T('Online rooms aren\'t available in this view. Open the game from its claude.ai link while signed in, with at least Contributor access, to create or join a room. Pass-and-play still works here.','الغرف الأونلاين غير متاحة في هذا العرض. افتح اللعبة من رابطها في claude.ai وأنت مسجّل الدخول، بصلاحية «مساهم» على الأقل، لإنشاء غرفة أو الانضمام إليها. اللعب على جهاز واحد ما زال متاحًا هنا.')}</p><div class="mb"><button data-act="close">${T('OK','حسنًا')}</button></div>`,'online');return}
@@ -155,7 +154,7 @@ EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
- if(x==='netopen'){showOnline();return true}
+ if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup();showOnline();return true}
  if(x==='netadd'){netReadCfg();NETX.cfg.push({n:'Friend',cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}

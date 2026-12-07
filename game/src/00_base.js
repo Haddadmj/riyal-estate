@@ -14,7 +14,7 @@ const shuffle=x=>{for(let i=x.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[x
 let S=null, lang='both', busy=false;
 try{lang=localStorage.getItem('spg-lang')||'both'}catch(e){}
 
-let SHUF=true;try{SHUF=localStorage.getItem('spg-shuf')!=='0'}catch(e){}
+let SHUF=true;
 const playOrder=cfg=>{const c=cfg.map((x,k)=>({...x,k}));return SHUF?shuffle(c):c}; // k keeps each seat's colour and token
 // house rules: chosen on the setup / create-room screens (HR), stored in S.rules so every online client follows the host
 const RDEF={cash:1500,jp:false,go2:false,auc:true,jr:false};let HR={...RDEF};

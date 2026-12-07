@@ -226,7 +226,7 @@ const shuffle=x=>{for(let i=x.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[x
 let S=null, lang='both', busy=false;
 try{lang=localStorage.getItem('spg-lang')||'both'}catch(e){}
 
-let SHUF=true;try{SHUF=localStorage.getItem('spg-shuf')!=='0'}catch(e){}
+let SHUF=true;
 const playOrder=cfg=>{const c=cfg.map((x,k)=>({...x,k}));return SHUF?shuffle(c):c}; // k keeps each seat's colour and token
 // house rules: chosen on the setup / create-room screens (HR), stored in S.rules so every online client follows the host
 const RDEF={cash:1500,jp:false,go2:false,auc:true,jr:false};let HR={...RDEF};
@@ -752,7 +752,9 @@ function showManage(){if(!S)return;
  open(`<h3>${T(nm(p)+' — properties','عقارات '+nm(p))}</h3><p class="meta">${T('Cash','النقد')}: <b>${M(p.cash)}</b>${S.debt?' · '+T('Owes','عليه')+' '+M(S.debt.amt):''}</p>${rows?`<div class="mgrid">${rows}</div>`:`<p>${p.cpu?T('Computer players manage their own properties.','الكمبيوتر يدير عقاراته بنفسه.'):T('No properties yet — buy some!','لا توجد عقارات بعد — اشترِ بعضها!')}</p>`}
   ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${T('Build houses on any site of a full colour set, in any order. A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب. الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
-let setup=[{n:'Player 1',cpu:false},{n:'Computer',cpu:true}],limit=30;
+let setup,limit;
+// every new local or online game starts from these defaults; nothing from the last game is remembered
+function freshSetup(){setup=[{n:'Player 1',cpu:false},{n:'Computer',cpu:true}];limit=0;NETX.cfg=[{n:myName()||'Host',cpu:false},{n:'Friend',cpu:false}];NETX.lim=0;HR={...RDEF};SHUF=true;TKPICK=-1}
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3><p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
@@ -810,10 +812,10 @@ document.addEventListener('click',e=>{
  if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno'].includes(x)||x.startsWith('au'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
  if(/^hr(c\d+|jp|go2|auc|jr)$/.test(x)){const k=x.slice(2);if(k[0]==='c')HR.cash=+k.slice(1);else HR[k]=!HR[k];if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
- if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;try{localStorage.setItem('spg-shuf',SHUF?'1':'0')}catch(_){}if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
+ if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(/^tk\d+$/.test(x)){readNames();const k=+x.slice(2);TKPICK=TKPICK===k?-1:k;return showSetup()}
  if(/^tp\d+$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x.slice(2));return showSetup()}
- if(x==='newgame')return showSetup();if(x==='rules')return showRules();
+ if(x==='newgame'){freshSetup();return showSetup()}if(x==='rules')return showRules();
  if(x==='addp'){readNames();setup.push({n:'Computer '+setup.length,cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
@@ -1006,7 +1008,7 @@ async function netConnect(code,asHost){
 async function netLeave(){NETX.unsubs.forEach(u=>{try{u()}catch(e){}});NETX.unsubs=[];
  if(NETX.rm){try{await NETX.rm.leave()}catch(e){}}NETX.rm=null;NET.on=false;NET.host=true;NETX.code=null;NETX.peers=[];
  try{localStorage.removeItem('spg-room')}catch(e){}SAVE_KEY='spg-state';
- if(S){delete S.code;delete S.hostDev;S.lobby=false;S.pl.forEach(p=>p.dev=null)}busy=false;close();netPill();if(S)go();else showSetup()}
+ if(S){delete S.code;delete S.hostDev;S.lobby=false;S.pl.forEach(p=>p.dev=null)}busy=false;close();netPill();if(S)go();else{freshSetup();showSetup()}}
 // ---- UI ----
 document.head.insertAdjacentHTML('beforeend',`<style>
 .netb{background:rgba(255,255,255,.16);color:#fff;font-size:14px}
@@ -1028,7 +1030,6 @@ const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?'Player '+(k+1):'Host')})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
- if(!NETX.cfg){NETX.cfg=[{n:myName()||'Host',cpu:false},{n:'Friend',cpu:false},{n:'Computer',cpu:true,lvl:'normal'}];NETX.lim=30}
  open(`<h3>${T('Play online','العب أونلاين')}</h3><p class="meta">${T('Checking online play…','جارٍ التحقق من اللعب أونلاين…')}</p>`,'online');
  NETX.db=NETX.db||await CAP('db');
  if(!NETX.db){open(`<h3>${T('Play online','العب أونلاين')}</h3><p>${T('Online rooms aren\'t available in this view. Open the game from its claude.ai link while signed in, with at least Contributor access, to create or join a room. Pass-and-play still works here.','الغرف الأونلاين غير متاحة في هذا العرض. افتح اللعبة من رابطها في claude.ai وأنت مسجّل الدخول، بصلاحية «مساهم» على الأقل، لإنشاء غرفة أو الانضمام إليها. اللعب على جهاز واحد ما زال متاحًا هنا.')}</p><div class="mb"><button data-act="close">${T('OK','حسنًا')}</button></div>`,'online');return}
@@ -1064,7 +1065,7 @@ EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
- if(x==='netopen'){showOnline();return true}
+ if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup();showOnline();return true}
  if(x==='netadd'){netReadCfg();NETX.cfg.push({n:'Friend',cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}
@@ -1177,7 +1178,6 @@ const winner=()=>S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];
 EXT_ACTS.push(x=>{if(x!=='xresults'||!S||!S.over)return false;const w=winner();if(w)showSummary(w,1);return true});
 function rematch(){
  const cfg=S.pl.map(p=>({n:p.n,cpu:p.cpu,lvl:p.cpu?p.lvl:undefined,dev:p.dev||null,k:Math.max(0,PCOL.indexOf(p.col)),t:p.tok}));
- setup=cfg.map(c=>({n:c.n,cpu:c.cpu,lvl:c.lvl,t:c.t}));limit=S.limit||0;HR={...rl()};
  S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;close();
  say(`Rematch! ${nm(P())} goes first.`,`مباراة جديدة! يبدأ ${nm(P())}.`);busy=false;go()}
 
