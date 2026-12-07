@@ -1010,11 +1010,12 @@ function netClaims(snap){if(!NET.host||!S||S.code!==NETX.code)return;let ch=fals
  for(const c of snap.docChanges()){if(c.type==='removed')continue;const d=c.doc.data()||{},dev=c.doc.id,seat=d.seat;
   if(NETX.claimed[dev+':'+d.at])continue;NETX.claimed[dev+':'+d.at]=1;
   if(!Number.isInteger(seat)||!S.pl[seat]||S.pl[seat].cpu||S.pl.some(p=>p.dev===dev))continue;
-  if(S.pl[seat].dev&&S.pl[seat].dev!==dev)continue;   // first come wins
+  if(S.pl[seat].dev&&S.pl[seat].dev!==dev&&!away(S.pl[seat]))continue;   // first come wins; a seat whose device left can be taken back (new phone, home-screen app)
   S.pl[seat].dev=dev;const nmv=clean(d.name).replace(/&[a-z#0-9]+;/gi,'').trim().slice(0,16);if(nmv)S.pl[seat].n=nmv;
-  say(`${nm(S.pl[seat])} joined the room.`,`${nm(S.pl[seat])} انضم إلى الغرفة.`);ch=true}
+  say(`${nm(S.pl[seat])} joined the room.`,`${nm(S.pl[seat])} انضم إلى الغرفة.`);if(NETX.peers.length)netPresence();ch=true}
  if(ch){go();if($('ov').dataset.k==='online')showLobby()}}
 // ---- presence / host failover ----
+const here=dev=>dev===DEV||NETX.peers.some(x=>x.presence.spg.dev===dev),away=p=>!p.cpu&&!!p.dev&&!here(p.dev);  // seat whose device is not connected
 function netPeersChanged(){const r=NETX.rm;NETX.peers=r?r.peers().filter(p=>p.presence&&p.presence.spg&&p.presence.spg.code===NETX.code):[];
  if(S&&S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();netPill()}
 function netPresence(){if(!NETX.rm)return;const k=S?S.pl.findIndex(p=>p.dev===DEV):-1,v={code:NETX.code,dev:DEV,seat:k,host:NET.host},j=JSON.stringify(v);
@@ -1028,7 +1029,8 @@ setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code||NET.host||S.over)
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
- NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.warn=[];NET.on=true;SAVE_KEY='spg-room-'+code;
+ NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.warn=[];NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
+ SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
  NETX.unsubs.push(ref.onSnapshot(s=>{if(s.exists)netApply(s.data())},e=>{NETX.err=e&&e.code;netPill()}));
@@ -1042,11 +1044,11 @@ async function netLeave(){NETX.unsubs.forEach(u=>{try{u()}catch(e){}});NETX.unsu
 // ---- UI ----
 document.head.insertAdjacentHTML('beforeend',`<style>
 .netb{background:rgba(255,255,255,.16);color:#fff;font-size:14px}
-.netpill{display:none;align-items:center;gap:6px;background:#fff;color:#0d5a48;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.netpill{display:none;align-items:center;gap:6px;background:#fff;color:#0d5a48;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .netpill.on{display:inline-flex}.netpill i{width:8px;height:8px;border-radius:50%;background:#1f9d55;display:inline-block}.netpill.bad i{background:#d7262e}
 .ncode{font:900 34px/1.1 "Playfair Display",serif;letter-spacing:.08em;text-align:center;margin:8px 0;user-select:all}
-.nseat{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.nseat b{flex:1}.nseat .meta{white-space:nowrap}
-.nseat button{min-height:38px;padding:4px 12px;font-size:13px;background:#0d5a48;color:#fff}
+.nseat{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.nseat .pc{flex:none}.nsn{flex:1;min-width:0}.nsn b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nsn .meta{display:block;font-size:12px}.nsn .meta span{display:inline;margin-inline-end:6px}
+.nseat button{min-height:38px;padding:4px 12px;font-size:13px;background:#0d5a48;color:#fff;flex:none}
 .nin{font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%;margin:4px 0}
 .nerr{color:#c62828;font-weight:700}.nwait{font-size:clamp(13px,2cqw,16px);font-weight:700;color:#0d5a48;opacity:.85}
 </style>`);
@@ -1054,7 +1056,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
  if(ng){ng.insertAdjacentHTML('beforebegin','<span class="netpill" id="netpill"></span><button class="netb" data-act="netopen"><span class="en">Online</span> <span class="ar">أونلاين</span></button>')}}
 function netPill(){const el=$('netpill');if(!el)return;el.classList.toggle('on',NET.on);el.classList.toggle('bad',!!NETX.err);if(!NET.on)return;
  const me=S?S.pl.find(p=>p.dev===DEV):null,n=NETX.rm?NETX.peers.length:0;
- el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}${me?' · '+T('you are '+nm(me),'أنت '+nm(me)):''}`}
+ el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}`;el.title=me?'You are '+me.n:''}
 const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id="nn${k}" class="nin" value="${esc(c.n)}" maxlength="16" aria-label="Name" ${k===0?'':''}>
  <button class="tgl" data-act="nett${k}" aria-pressed="${!!c.cpu}" ${k===0?'disabled':''}>${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Friend','صديق')}</button></div>${tokMenu(NETX.cfg,k,'net')}`;
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?'Player '+(k+1):'Host')})}
@@ -1077,9 +1079,9 @@ async function showOnline(){
  <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;
  const rows=S.pl.map((p,k)=>{let st,act='';
-  if(p.cpu)st=T('Computer','كمبيوتر');else if(p.dev===DEV)st=T('You','أنت');else if(p.dev)st=T(NETX.peers.some(x=>x.presence.spg.dev===p.dev)?'Connected':'Joined','منضم');
+  if(p.cpu)st=T('Computer','كمبيوتر');else if(p.dev===DEV)st=T('You','أنت');else if(p.dev&&!away(p))st=T('Connected','متصل');else if(p.dev){st=T('Away','غير متصل');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
   else{st=T('Open seat','مقعد شاغر');act=NET.host?`<button data-act="netcpu${k}">${T('Make computer','اجعله كمبيوتر')}</button>`:(S.pl.some(q=>q.dev===DEV)?'':`<button data-act="netclaim${k}">${T('Take seat','اجلس هنا')}</button>`)}
-  return `<div class="nseat"><span class="pc" style="background:${p.col};width:30px;height:30px">${D.toks[p.tok]}</span><b>${nm(p)}</b><span class="meta">${st}</span>${act}</div>`}).join('');
+  return `<div class="nseat"><span class="pc" style="background:${p.col};width:30px;height:30px">${D.toks[p.tok]}</span><div class="nsn"><b>${nm(p)}</b><span class="meta">${st}</span></div>${act}</div>`}).join('');
  const open1=S.pl.some(p=>!p.cpu&&!p.dev),meSeat=S.pl.some(p=>p.dev===DEV);
  open(`<h3>${T('Room','الغرفة')}</h3><div class="ncode">${esc(NETX.code)}</div>
  <div class="mb"><button class="alt" data-act="netcopy">${T('Copy code','انسخ الرمز')}</button></div>
@@ -1114,11 +1116,11 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
    let snap=null;try{snap=db&&await db.doc('rooms/'+code).get()}catch(e){}
    if(!snap||!snap.exists||!validS((snap.data()||{}).S)){const e2=$('nerr');if(e2)e2.innerHTML=T('Room not found — check the code.','لم يتم العثور على الغرفة — تحقق من الرمز.');return}
    NET.host=false;S=null;await netConnect(code,false);netApply(snap.data(),true);showLobby();
-   const free=S&&S.pl.findIndex(p=>!p.cpu&&!p.dev);if(S&&!S.pl.some(p=>p.dev===DEV)&&free>=0&&S.lobby)netClaim(free,name)})();return true}
+   if(S&&!S.pl.some(p=>p.dev===DEV)){const back=S.pl.findIndex(p=>away(p)&&p.n.toLowerCase()===name.toLowerCase()),free=S.lobby?S.pl.findIndex(p=>!p.cpu&&!p.dev):-1;if(back>=0||free>=0)netClaim(back>=0?back:free,name)}})();return true}
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
  m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n='Computer '+(+m[1]+1);go();showLobby()}return true}
  if(x==='netstart'&&NET.host&&S&&S.lobby&&!S.pl.some(p=>!p.cpu&&!p.dev)){S.lobby=false;close();say(`Online game started! ${nm(P())} goes first.`,`بدأت اللعبة أونلاين! يبدأ ${nm(P())}.`);go();return true}
- if(x==='netcopy'){try{navigator.clipboard.writeText(NETX.code).then(()=>{const er=$('nerr');if(er)er.innerHTML=T('Copied.','تم النسخ.')},()=>{})}catch(e){}return true}
+ if(x==='netcopy'){try{navigator.clipboard.writeText(NETX.code).then(()=>{b.innerHTML=T('Copied ✓','تم النسخ ✓')},()=>{})}catch(e){}return true}
  if(x==='netleave'){netLeave();return true}
  return false});
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;try{localStorage.setItem('spg-name',name||'')}catch(e){}
@@ -1129,7 +1131,7 @@ setTimeout(async()=>{let r=null;try{r=JSON.parse(localStorage.getItem('spg-room'
  let snap=null;try{snap=await db.doc('rooms/'+r.code).get()}catch(e){}
  if(!snap||!snap.exists||!validS((snap.data()||{}).S)){try{localStorage.removeItem('spg-room')}catch(e){}return}
  const body=snap.data();NET.host=body.S.hostDev===DEV;S=null;await netConnect(r.code,NET.host);netApply(body,true);
- if(S&&S.lobby)showLobby()},0);
+ if($('ov').dataset.k==='home')close();if(S&&S.lobby)showLobby()},0);
 
 // ---------- extras: end-of-game summary + rematch, saved-game slots, phone board zoom ----------
 {const st=document.createElement('style');st.textContent=`
