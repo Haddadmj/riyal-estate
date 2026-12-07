@@ -1,0 +1,19 @@
+[Unit]
+Description=Riyal Estate game (Node)
+After=network.target
+
+[Service]
+Type=simple
+User=spg
+WorkingDirectory=/opt/saudi-property-game
+Environment=PORT=8080
+Environment=DATA_DIR=/var/lib/saudi-property-game
+ExecStart=/usr/bin/node /opt/saudi-property-game/server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/saudi-property-game
+
+[Install]
+WantedBy=multi-user.target

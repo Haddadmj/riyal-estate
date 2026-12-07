@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@fontsource/cairo": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@fontsource/reem-kufi": "^5.3.1"
+  }
+}

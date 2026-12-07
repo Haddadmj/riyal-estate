@@ -1,0 +1,44 @@
+const D = /*DATA*/;
+const NOTES=[[500,'#f8c99a','#b35a14'],[100,'#efe2c6','#8a6326'],[50,'#c4dcf2','#22609e'],[20,'#cfe8c4','#2f7a3c'],[10,'#fbefb0','#a8830d'],[5,'#f9d5dc','#b2405a'],[1,'#fbfaf4','#6b6b6b']];
+const PCOL=['#0d7a5f','#c0392b','#1d4fb8','#b8860b'];
+const AD='٠١٢٣٤٥٦٧٨٩', a=n=>String(n).replace(/\d/g,d=>AD[d]);
+const sr=n=>'SR '+n.toLocaleString('en-US'), sa=n=>a(n)+' ريال';
+const M=n=>`<span class="nE">${sr(n)}</span><span class="nA">${sa(n)}</span>`;
+const T=(en,ar)=>`<span class="en">${en}</span><span class="ar">${ar}</span>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const EFF={ch:[{mv:0},{mv:39},{mv:32},{mv:9},{near:'st'},{near:'st'},{near:'ut'},{gain:50},{free:1},{back:3},{jail:1},{rep:[25,100]},{pay:15},{mv:5},{payall:50},{gain:150}],
+ cc:[{mv:0},{gain:200},{pay:50},{gain:50},{free:1},{jail:1},{gain:100},{gain:20},{collect:10},{gain:100},{pay:100},{pay:50},{gain:25},{rep:[40,115]},{gain:10},{gain:100}]};
+const shuffle=x=>{for(let i=x.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[x[i],x[j]]=[x[j],x[i]]}return x};
+let S=null, lang='both', busy=false;
+try{lang=localStorage.getItem('spg-lang')||'both'}catch(e){}
+
+let SHUF=true;try{SHUF=localStorage.getItem('spg-shuf')!=='0'}catch(e){}
+const playOrder=cfg=>{const c=cfg.map((x,k)=>({...x,k}));return SHUF?shuffle(c):c}; // k keeps each seat's colour and token
+const shufBtn=()=>`<div class="mb"><button class="tgl" data-act="shuf" aria-pressed="${SHUF}">${T('Shuffle play order','ترتيب لعب عشوائي')}</button></div>`;
+// token picker shared by local setup (acts tk/tp) and online create (acts nettk/nettp)
+let TKPICK=-1;const tokOf=(c,k)=>c.t??k;
+const freeTok=list=>D.toks.findIndex((_,t)=>!list.some((c,j)=>tokOf(c,j)===t));
+const tokCell=(list,k,pre)=>`<button class="pc tkb" data-act="${pre}tk${k}" style="background:${PCOL[k]}" aria-expanded="${TKPICK===k}" title="Choose token · اختر القطعة" aria-label="Choose token">${D.toks[tokOf(list[k],k)]}</button>`;
+const tokMenu=(list,k,pre)=>TKPICK!==k?'':`<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>`<button class="pc" data-act="${pre}tp${t}" style="background:${PCOL[k]}" aria-pressed="${tokOf(list[k],k)===t}">${s}</button>`).join('')}</div>`;
+function pickTok(list,t){const k=TKPICK,o=list.findIndex((c,j)=>j!==k&&tokOf(c,j)===t);if(o>=0)list[o].t=tokOf(list[k],k);list[k].t=t;TKPICK=-1} // taken token: the two seats swap
+function newState(cfg,cfgLimit=0){
+ return {pl:cfg.map((c,i)=>({n:c.n,cpu:c.cpu,lvl:c.lvl||'normal',dev:c.dev||null,cash:1500,pos:0,jail:false,jt:0,free:[],out:false,col:PCOL[c.k??i],tok:c.t??c.k??i})),
+  own:Array(40).fill(-1),h:Array(40).fill(0),m:Array(40).fill(false),cur:0,ph:'roll',again:false,dbl:0,dice:[3,4],
+  decks:{ch:shuffle([...Array(16).keys()]),cc:shuffle([...Array(16).keys()])},log:[],bh:32,bt:12,debt:null,pend:null,offer:null,over:false,msg:null,round:1,limit:cfgLimit,trade:null,decl:{},seq:0,
+  stat:cfg.map(()=>({rentIn:0,rentOut:0,buys:0,builds:0,trades:0,auctions:0,jail:0,go:0})),hist:[cfg.map(()=>1500)]};
+}
+const P=()=>S.pl[S.cur], nm=p=>esc(p.n), say=(en,ar)=>{S.log.unshift({en,ar});S.log.length=Math.min(S.log.length,80);S.msg={en,ar}};
+let SAVE_KEY='spg-state';  // extras module may switch this to a per-slot key
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
+// ---- online-room hooks (40_net.js fills these in; defaults = single device) ----
+const DEV=(()=>{try{let d=localStorage.getItem('spg-dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('spg-dev',d)}return d}catch(e){return 'local'}})();
+const NET={on:false,host:true,applying:false,
+ mine(pid){return !this.on||!S||!S.pl[pid]||S.pl[pid].cpu?this.host||!this.on:S.pl[pid].dev===DEV}, // may THIS device act for seat pid?
+ runsCpu(){return !this.on||this.host},  // only the host device drives computer players
+ publish(q){}};                        // called by go() (not while applying a remote update) with the animation queue
+const stat=(pid,k,v=1)=>{if(S&&S.stat&&S.stat[pid])S.stat[pid][k]=(S.stat[pid][k]||0)+v};
+function actor(){if(!S)return -1;if(S.auc)return S.auc.in[S.auc.turn];if(S.trade)return S.trade.to;return S.cur} // seat whose input the game waits for
+
+let SPEEDF=1; const pace=ms=>Math.round(ms*SPEEDF);  // global animation/CPU pacing (1 = normal, 0.4 = fast)
+const EXT_ACTS=[], EXT_RENDER=[];  // module hooks: EXT_ACTS fns (x,btn)=>true if handled; EXT_RENDER fns run after render()

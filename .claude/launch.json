@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "riyal-estate", "runtimeExecutable": "node", "runtimeArgs": ["vps/server.js"], "port": 8080 }
+  ]
+}

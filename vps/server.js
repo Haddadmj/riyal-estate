@@ -1,0 +1,69 @@
+// Riyal Estate — self-hosted backend: static files + WebSocket "db" (docs/collections) + "room" (presence).
+// Replaces claude.ai's room/db capabilities for a VPS install. Node >= 18, one dependency: ws.
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws');
+const PORT = +process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PUB = path.join(__dirname, 'public'), MAX_MSG = 512 * 1024, ROOM_TTL_DAYS = +process.env.ROOM_TTL_DAYS || 30;
+fs.mkdirSync(DATA, { recursive: true });
+const DOCS_FILE = path.join(DATA, 'docs.json');
+let docs = {};                                  // path -> {data, at}
+try { docs = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) } catch (e) { docs = {} }
+const cutoff = Date.now() - ROOM_TTL_DAYS * 864e5;
+for (const k of Object.keys(docs)) if ((docs[k].at || 0) < cutoff) delete docs[k];
+let saveT = null;
+const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => {
+  const tmp = DOCS_FILE + '.tmp'; fs.writeFile(tmp, JSON.stringify(docs), e => { if (!e) fs.rename(tmp, DOCS_FILE, () => {}) }) }, 800) };
+// only these paths are allowed: rooms/<CODE> and rooms/<CODE>/claims/<DEV>
+const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}(\/claims\/[A-Za-z0-9_-]{1,40})?$/, COL_RE = /^rooms\/[A-Z0-9-]{3,16}\/claims$/;
+const parentOf = p => p.slice(0, p.lastIndexOf('/'));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok') }
+  let p = decodeURIComponent((req.url || '/').split('?')[0]); if (p === '/') p = '/index.html';
+  const f = path.join(PUB, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
+  if (!f.startsWith(PUB)) { res.writeHead(403); return res.end() }
+  fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end('not found') }
+    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(b) });
+});
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG });
+const docSubs = new Map(), colSubs = new Map(), rooms = new Map();  // path -> Set<[ws,subId]> ; room -> Map<ws,{id,presence}>
+let nextConn = 1;
+const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)) };
+const addSub = (map, key, ws, id) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add([ws, id]) };
+const dropSubs = (ws, id) => { for (const map of [docSubs, colSubs]) for (const [k, set] of map) { for (const e of set) if (e[0] === ws && (id == null || e[1] === id)) set.delete(e); if (!set.size) map.delete(k) } };
+function peersOf(room) { const m = rooms.get(room); return m ? [...m.values()].map(v => ({ id: v.id, presence: v.presence })) : [] }
+function broadcastPeers(room) { const m = rooms.get(room); if (!m) return; const peers = peersOf(room); for (const ws of m.keys()) send(ws, { t: 'peers', room, peers }) }
+function leaveRoom(ws, room) { const m = rooms.get(room); if (m && m.delete(ws)) { if (!m.size) rooms.delete(room); else broadcastPeers(room) } }
+
+wss.on('connection', ws => {
+  ws.cid = 'c' + (nextConn++); ws.rooms = new Set(); ws.alive = true; ws.bucket = 60;
+  ws.on('pong', () => { ws.alive = true });
+  ws.on('message', raw => {
+    if (--ws.bucket < 0) return send(ws, { t: 'err', code: 'rate-limited' });
+    let m; try { m = JSON.parse(raw) } catch (e) { return }
+    const { t, id, path: p } = m, ack = (x = {}) => send(ws, { t: 'ack', id, ...x }), err = code => send(ws, { t: 'err', id, code });
+    try {
+      if (t === 'set') { if (!DOC_RE.test(p) || typeof m.data !== 'object' || m.data === null) return err('invalid-argument');
+        const existed = !!docs[p]; docs[p] = { data: m.data, at: Date.now() }; persist(); ack();
+        for (const [w, sid] of docSubs.get(p) || []) send(w, { t: 'doc', sub: sid, data: m.data });
+        for (const [w, sid] of colSubs.get(parentOf(p)) || []) send(w, { t: 'col', sub: sid, changes: [{ type: existed ? 'modified' : 'added', id: p.split('/').pop(), data: m.data }] });
+        return }
+      if (t === 'get') { if (!DOC_RE.test(p)) return err('invalid-argument'); return ack({ data: docs[p] ? docs[p].data : null }) }
+      if (t === 'sub') { if (!DOC_RE.test(p)) return err('invalid-argument'); addSub(docSubs, p, ws, id); return send(ws, { t: 'doc', sub: id, data: docs[p] ? docs[p].data : null }) }
+      if (t === 'csub') { if (!COL_RE.test(p)) return err('invalid-argument'); addSub(colSubs, p, ws, id);
+        const changes = Object.keys(docs).filter(k => parentOf(k) === p).map(k => ({ type: 'added', id: k.split('/').pop(), data: docs[k].data }));
+        return send(ws, { t: 'col', sub: id, changes }) }
+      if (t === 'unsub') { dropSubs(ws, m.sub); return ack() }
+      if (t === 'join') { const r = String(m.room || '').slice(0, 40); if (!/^[a-z0-9_-]+$/.test(r)) return err('invalid-argument');
+        if (!rooms.has(r)) rooms.set(r, new Map()); rooms.get(r).set(ws, { id: ws.cid, presence: null }); ws.rooms.add(r); ack({ self: ws.cid, peers: peersOf(r) }); return broadcastPeers(r) }
+      if (t === 'pres') { const r = rooms.get(m.room), me = r && r.get(ws); if (!me) return err('not-joined');
+        if (JSON.stringify(m.data || null).length > 4096) return err('too-large'); me.presence = m.data || null; ack(); return broadcastPeers(m.room) }
+      if (t === 'leave') { leaveRoom(ws, m.room); ws.rooms.delete(m.room); return ack() }
+      err('unknown');
+    } catch (e) { err('internal') }
+  });
+  ws.on('close', () => { dropSubs(ws); for (const r of ws.rooms) leaveRoom(ws, r) });
+});
+setInterval(() => { for (const ws of wss.clients) { ws.bucket = Math.min(120, ws.bucket + 60); if (!ws.alive) { ws.terminate(); continue } ws.alive = false; ws.ping() } }, 15000);
+server.listen(PORT, () => console.log(`Riyal Estate on http://0.0.0.0:${PORT}  (data: ${DATA})`));
