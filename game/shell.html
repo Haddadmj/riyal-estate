@@ -118,7 +118,9 @@ body.l-ar .acts button .ar,body.l-en .acts button .en{display:inline}
 <style>
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:14px;z-index:50}
 .ov.show{display:flex}
-.mod{background:var(--card);color:var(--ink);border-radius:18px;max-width:440px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+/* page behind a popup does not scroll; scrolling inside the popup stops at its ends */
+html:has(.ov.show),html:has(.ov.show) body{overflow:hidden}.ov{overscroll-behavior:contain}.mod{overscroll-behavior:contain}
+.mod{background:var(--card);color:var(--ink);border-radius:18px;border:2px solid var(--gold);max-width:440px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 .mod h3{margin:0 0 10px;font:900 22px/1.15 "Playfair Display",serif}.mod h3 .ar{display:block;font:700 20px "Reem Kufi",Cairo}
 .mb{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.mb button{flex:1 1 auto;background:var(--felt);color:#fff}.mb button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
 .deed{border:2px solid #111;border-radius:10px;overflow:hidden;background:#fffdf8;color:#14211c}
