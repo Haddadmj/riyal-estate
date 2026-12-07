@@ -68,6 +68,7 @@ function netApply(body,force){
 function netClaims(snap){if(!NET.host||!S||S.code!==NETX.code)return;let ch=false;
  for(const c of snap.docChanges()){if(c.type==='removed')continue;const d=c.doc.data()||{},dev=c.doc.id,seat=d.seat;
   if(NETX.claimed[dev+':'+d.at])continue;NETX.claimed[dev+':'+d.at]=1;
+  if(S.pl[seat]&&S.pl[seat].dev===dev&&('tok' in d||'col' in d)){if(setLook(seat,d.tok,d.col))ch=true;continue}
   if(!Number.isInteger(seat)||!S.pl[seat]||S.pl[seat].cpu||S.pl.some(p=>p.dev===dev))continue;
   if(S.pl[seat].dev&&S.pl[seat].dev!==dev&&!away(S.pl[seat]))continue;   // first come wins; a seat whose device left can be taken back (new phone, home-screen app)
   S.pl[seat].dev=dev;const nmv=clean(d.name).replace(/&[a-z#0-9]+;/gi,'').trim().slice(0,16);if(nmv)S.pl[seat].n=nmv;
@@ -98,8 +99,10 @@ async function netConnect(code,asHost){
  NETX.lastHostSeen=Date.now();netPill();return true}
 async function netLeave(){NETX.unsubs.forEach(u=>{try{u()}catch(e){}});NETX.unsubs=[];
  if(NETX.rm){try{await NETX.rm.leave()}catch(e){}}NETX.rm=null;NET.on=false;NET.host=true;NETX.code=null;NETX.peers=[];
- try{localStorage.removeItem('spg-room')}catch(e){}SAVE_KEY='spg-state';
- if(S){delete S.code;delete S.hostDev;S.lobby=false;S.pl.forEach(p=>p.dev=null)}busy=false;close();netPill();if(S)go();else{freshSetup(0);showSetup()}}
+ try{localStorage.removeItem('spg-room')}catch(e){}
+ // back to this device's own saved game (the room's game stays on the server for the others), or Home
+ SAVE_KEY='spg-state';try{const k=localStorage.getItem('spg-active');if(k&&k.startsWith('spg-slot-')&&localStorage.getItem(k))SAVE_KEY=k}catch(e){}
+ busy=false;close();netPill();loadSaved();syncVis();if(S)go();else{render();showHome()}}
 // ---- UI ----
 document.head.insertAdjacentHTML('beforeend',`<style>
 .netb{background:rgba(255,255,255,.16);color:#fff;font-size:14px}
@@ -141,7 +144,8 @@ function showLobby(){if(!S||!NET.on)return;
  const rows=S.pl.map((p,k)=>{let st,act='';
   if(p.cpu)st=T('Computer','كمبيوتر');else if(p.dev===DEV)st=T('You','أنت');else if(p.dev&&!away(p))st=T('Connected','متصل');else if(p.dev){st=T('Away','غير متصل');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
   else{st=T('Open seat','مقعد شاغر');act=NET.host?`<button data-act="netcpu${k}">${T('Make computer','اجعله كمبيوتر')}</button>`:(S.pl.some(q=>q.dev===DEV)?'':`<button data-act="netclaim${k}">${T('Take seat','اجلس هنا')}</button>`)}
-  return `<div class="nseat"><span class="pc" style="background:${p.col};width:30px;height:30px">${D.toks[p.tok]}</span><div class="nsn"><b>${nm(p)}</b><span class="meta">${st}</span></div>${act}</div>`}).join('');
+  const mine=S.lobby&&p.dev===DEV,chip=mine?`<button class="pc tkb" data-act="netlook" style="background:${p.col}" aria-expanded="${!!NETX.look}" title="Token and colour · القطعة واللون" aria-label="Change token and colour">${D.toks[p.tok]}</button>`:`<span class="pc" style="background:${p.col};width:30px;height:30px">${D.toks[p.tok]}</span>`;
+  return `<div class="nseat">${chip}<div class="nsn"><b>${nm(p)}</b><span class="meta">${st}</span></div>${act}</div>${mine&&NETX.look?lookMenu(k):''}`}).join('');
  const open1=S.pl.some(p=>!p.cpu&&!p.dev),meSeat=S.pl.some(p=>p.dev===DEV);
  open(`<h3>${T('Room','الغرفة')}</h3><div class="ncode">${esc(NETX.code)}</div>
  <div class="mb"><button class="alt" data-act="netcopy">${T('Copy code','انسخ الرمز')}</button></div>
@@ -180,11 +184,24 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
  m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n='Computer '+(+m[1]+1);go();showLobby()}return true}
  if(x==='netstart'&&NET.host&&S&&S.lobby&&!S.pl.some(p=>!p.cpu&&!p.dev)){S.lobby=false;close();say(`Online game started! ${nm(P())} goes first.`,`بدأت اللعبة أونلاين! يبدأ ${nm(P())}.`);go();return true}
+ if(x==='netlook'){NETX.look=!NETX.look;showLobby();return true}
+ m=x.match(/^netl([tc])(\d+)$/);if(m){m[1]==='t'?netLook(+m[2],null):netLook(null,PCOL[+m[2]]);return true}
  if(x==='netcopy'){try{navigator.clipboard.writeText(NETX.code).then(()=>{b.innerHTML=T('Copied ✓','تم النسخ ✓')},()=>{})}catch(e){}return true}
  if(x==='netleave'){netLeave();return true}
  return false});
 const dflt=n=>/^Friend( \d+)?$/.test(n||'');   // seat the host left unnamed
 // keep the name the host gave the seat; only an unnamed seat takes the joiner's name
+// token / colour choice in the lobby: only ones no other seat uses
+const lookMenu=k=>{const p=S.pl[k],o=S.pl.filter((_,j)=>j!==k);
+ return `<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>o.some(q=>q.tok===t)?'':`<button class="pc" data-act="netlt${t}" style="background:${p.col}" aria-pressed="${p.tok===t}">${s}</button>`).join('')}</div>
+ <div class="tkm" role="group" aria-label="Colours">${PCOL.map((c,i)=>o.some(q=>q.col===c)?'':`<button class="pc" data-act="netlc${i}" style="background:${c}" aria-pressed="${p.col===c}" aria-label="Colour ${i+1}"></button>`).join('')}</div>`};
+function setLook(k,tok,col){const p=S&&S.pl[k];if(!p||!S.lobby)return false;const o=S.pl.filter((_,j)=>j!==k);let ch=false;
+ if(Number.isInteger(tok)&&D.toks[tok]&&!o.some(q=>q.tok===tok)&&p.tok!==tok){p.tok=tok;ch=true}
+ if(PCOL.includes(col)&&!o.some(q=>q.col===col)&&p.col!==col){p.col=col;ch=true}
+ return ch}
+async function netLook(tok,col){const k=S?S.pl.findIndex(p=>p.dev===DEV):-1;if(k<0)return;
+ if(NET.host){if(setLook(k,tok,col)){go();showLobby()}return}
+ try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat:k,tok:tok??null,col:col??null,at:Date.now()})}catch(e){}}
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
  try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t claim the seat — you may only have view access.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}

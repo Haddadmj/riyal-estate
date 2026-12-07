@@ -22,12 +22,42 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok') }
+  if (req.url === '/admin' || req.url === '/admin?json') return admin(req, res);
   let p = decodeURIComponent((req.url || '/').split('?')[0]); if (p === '/') p = '/index.html';
   const f = path.join(PUB, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end() }
   fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end('not found') }
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(b) });
 });
+// admin: rooms that are not over. HTTP Basic auth, password = ADMIN_TOKEN (unset = page off)
+const ADMIN = process.env.ADMIN_TOKEN || '';
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+function adminRooms() {
+  const out = [];
+  for (const [k, v] of Object.entries(docs)) {
+    const m = /^rooms\/([A-Z0-9-]+)$/.exec(k), S = m && v.data && v.data.S;
+    if (!S || !Array.isArray(S.pl) || S.over) continue;
+    const live = rooms.get('spg-' + m[1].toLowerCase());
+    out.push({ code: m[1], status: S.lobby ? 'lobby' : 'playing', round: S.round || 1, online: live ? live.size : 0, updated: new Date(v.at || 0).toISOString(),
+      players: S.pl.map(p => ({ name: p.n, cpu: !!p.cpu, cash: p.cash, out: !!p.out, seated: !!p.dev })) });
+  }
+  return out.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+function admin(req, res) {
+  const [, b64 = ''] = (req.headers.authorization || '').split(' '), pass = Buffer.from(b64, 'base64').toString().split(':').slice(1).join(':');
+  const a = crypto.createHash('sha256').update(pass).digest(), e = crypto.createHash('sha256').update(ADMIN).digest();
+  if (!ADMIN || !crypto.timingSafeEqual(a, e)) { res.writeHead(ADMIN ? 401 : 404, ADMIN ? { 'www-authenticate': 'Basic realm="riyal admin"' } : {}); return res.end() }
+  const list = adminRooms(), h = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
+  if (req.url.endsWith('?json')) { res.writeHead(200, { ...h, 'content-type': 'application/json' }); return res.end(JSON.stringify(list)) }
+  const ago = t => { const m = Math.round((Date.now() - Date.parse(t)) / 6e4); return m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d' };
+  const rows = list.map(r => `<tr><td><b>${esc(r.code)}</b></td><td>${r.status}</td><td>${r.round}</td><td>${r.online}</td><td>${ago(r.updated)} ago</td><td>${r.players.map(p =>
+    `${esc(p.name)}${p.cpu ? ' (cpu)' : p.seated ? '' : ' (open)'}${p.out ? ' — out' : ` · SR ${esc(p.cash)}`}`).join('<br>')}</td></tr>`).join('');
+  res.writeHead(200, { ...h, 'content-type': 'text/html; charset=utf-8' });
+  res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riyal Estate · rooms</title>
+<style>body{font:15px system-ui;margin:16px;background:#0b1612;color:#e9efe9}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #2b3d36;text-align:left;vertical-align:top}th{color:#9fb2aa;font-weight:600}</style>
+<h2>Open rooms (${list.length})</h2><p style="color:#9fb2aa">Not ended. Online = devices connected now. Rooms untouched for ${ROOM_TTL_DAYS} days are removed on restart.</p>
+<table><tr><th>Room</th><th>Status</th><th>Round</th><th>Online</th><th>Last move</th><th>Players</th></tr>${rows || '<tr><td colspan=6>No open rooms</td></tr>'}</table>`);
+}
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG });
 const docSubs = new Map(), colSubs = new Map(), rooms = new Map();  // path -> Set<[ws,subId]> ; room -> Map<ws,{id,presence}>
 let nextConn = 1;
