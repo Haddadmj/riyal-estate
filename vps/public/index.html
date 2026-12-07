@@ -151,11 +151,15 @@ body.l-ar .acts button .ar,body.l-en .acts button .en{display:inline}
 .tip{position:fixed;z-index:40;width:230px;pointer-events:none;opacity:0;transition:opacity .12s;font-size:13px}.tip.on{opacity:1}
 .tip .deed{box-shadow:0 10px 30px rgba(0,0,0,.35)}.tip .deed .dic{display:none}.tip .deed table{font-size:12px}.tip .deed td{padding:2px 8px}.tip .dh{padding:6px}.tip .dh .n{font-size:16px}.tip .dh .a{font-size:14px}.tip .df{font-size:11px;padding:5px 8px}
 .tip .due{background:#14211c;color:#fff;padding:6px 10px;font-weight:700;text-align:center}
-.setp{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;margin:8px 0}
+.setp{display:grid;grid-template-columns:auto minmax(96px,1fr) auto;gap:8px;align-items:center;margin:8px 0}
 .tkb{width:34px;height:34px;padding:0;min-height:0;cursor:pointer}.tkb[aria-expanded=true]{outline:3px solid var(--gold)}
 .tkm{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 8px 42px}.tkm .pc{width:40px;height:40px;padding:0;min-height:0;cursor:pointer}.tkm .pc[aria-pressed=true]{outline:3px solid var(--gold)}
-.setp input{font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.setp>button:last-child{max-width:40vw;font-size:13px;padding:6px 10px}.setp input{font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .tgl{background:var(--line);color:var(--ink);font-size:14px}.tgl[aria-pressed=true]{background:#0d5a48;color:#fff}
+/* option chips (game length, house rules, presets): compact, wrap several per row; two-language text stacks */
+.mb .tgl,.mb .pchip{flex:0 0 auto;max-width:100%;min-height:36px;padding:5px 12px;font-size:13px;line-height:1.25;border-radius:999px}
+.mb .tgl{background:var(--line);color:var(--ink)}.mb .tgl[aria-pressed=true]{background:#0d5a48;color:#fff;box-shadow:inset 0 0 0 2px var(--gold)}
+body.l-both .mb .tgl span.ar,body.l-both .mb .pchip span.ar{display:block;margin-left:0;font-size:.92em}
 .mod p{margin:6px 0}.mod ul{padding-inline-start:20px;margin:6px 0}.mod li{margin:4px 0}
 /* wide screens: board left, players + log in a side column (no scrolling to see stats) */
 @media (min-width:960px){
@@ -810,8 +814,8 @@ function freshSetup(o,p){const n=[0,0];
   return {n:o&&k===0?myName()||c.n||'Host':c.n||(cpu?'Computer'+(i>1?' '+i:''):o?'Friend'+(i>2?' '+(i-1):''):'Player '+(k+1)),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
  if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
-const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt" data-act="predel${i}" title="Delete preset · احذف" aria-label="Delete preset">×</button>`:''}`).join('')}</div>`;
-const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1;width:auto" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="Preset name"><button class="alt" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
+const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="Delete preset">×</button>`:''}`).join('')}</div>`;
+const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="Preset name"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
