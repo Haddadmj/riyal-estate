@@ -45,7 +45,7 @@ function render(){
    else ac=btn('roll',S.again?'Roll again':'Roll dice',S.again?'ارمِ مرة أخرى':'ارمِ النرد')}
   if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price),'',p.cash<s.price)+(p.cash<s.price?btn('manage','Mortgage','رهن','alt'):'')+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
   if(S.ph==='card')ac=btn('card','Read card','اقرأ البطاقة');
-  if(S.ph==='debt'){const d=S.debt;ac=btn('paydebt','Pay '+sr(d.amt),'ادفع '+sa(d.amt),'',p.cash<d.amt)+btn('manage','Sell / mortgage','بيع / رهن','alt')+btn('bankrupt','Declare bankruptcy','أعلن الإفلاس','warn')}
+  if(S.ph==='debt'){const d=S.debt;ac=btn('paydebt','Pay '+sr(d.amt),'ادفع '+sa(d.amt),'',p.cash<d.amt)+btn('manage','Sell / mortgage','بيع / رهن','alt')+(worth(p)>=d.amt?`<span class="meta">${T('You can still raise '+sr(worth(p)-p.cash)+' by selling and mortgaging.','ما زال بإمكانك جمع '+sa(worth(p)-p.cash)+' بالبيع والرهن.')}</span>`:BKC?btn('bankrupt','Yes, give up everything','نعم، تخلَّ عن كل شيء','warn')+btn('bkno','Keep playing','واصل اللعب','alt'):btn('bkask','Declare bankruptcy','أعلن الإفلاس','warn'))}
   if(S.ph==='end')ac=btn('end','End turn','إنهاء الدور')+btn('manage','Build / manage','بناء / إدارة','alt');
   if(UNDO&&['roll','end'].includes(S.ph))ac+=btn('undo','Undo','تراجع','alt');
  }
@@ -150,7 +150,8 @@ const RULES=[['Goal','الهدف','Be the last player not bankrupt. With a round
  ['Bankruptcy','الإفلاس','Short of cash? Sell buildings or mortgage first. If you still can’t pay, you are out.','نقص النقد؟ بِع المباني أو ارهن أولًا. إن عجزت بعدها تخرج من اللعبة.'],
  ['Tips','نصائح','Hover (or tap) any square to see its deed, owner and the rent due now. The ▶ Normal / ▶▶ Fast button in the top bar sets animation and computer speed.','مرّر المؤشر (أو اضغط) على أي مربع لترى صكه ومالكه والإيجار المستحق الآن. زر ▶ عادي / ▶▶ سريع في الأعلى يضبط سرعة الحركة والكمبيوتر.']];
 function hrText(){const r=rl(),it=[[`Everyone starts with ${sr(r.cash)}.`,`يبدأ كل لاعب بـ${sa(r.cash)}.`],
- r.jp&&['Free Parking jackpot: taxes, card fees and Jail fines go into a pot on Free Parking; land there to collect it.','جائزة الموقف المجاني: الضرائب ورسوم البطاقات وغرامات السجن تُجمع على الموقف المجاني، ومن يقف عليه يأخذها.'],
+ r.jp&&['Rest Stop jackpot: taxes, card fees and Jail fines go into a pot on the Rest Stop; land there to collect it.','جائزة الاستراحة: الضرائب ورسوم البطاقات وغرامات السجن تُجمع في الاستراحة، ومن يقف عليها يأخذها.'],
+ r.ev&&['Build evenly: each house goes on a site with the fewest houses in its set, and you sell from the site with the most.','البناء بالتساوي: كل منزل يُبنى على الأرض الأقل منازل في مجموعتها، ويُباع من الأرض الأكثر منازل.'],
  r.go2&&[`Land exactly on GO: collect double salary (${sr(400)}).`,`الوقوف على انطلق تمامًا: راتب مضاعف (${sa(400)}).`],
  r.auc?['A land nobody buys goes to auction.','الأرض التي لا يشتريها أحد تُطرح في المزاد.']:['No auctions: a land you decline stays with the bank.','بلا مزاد: الأرض التي تتركها تبقى للبنك.'],
  r.jr&&['No rent is collected while the owner is in Jail.','لا يُحصَّل إيجار والمالك في السجن.']].filter(Boolean);
@@ -219,7 +220,7 @@ document.addEventListener('click',e=>{
  if(x==='cardok'&&S.ph==='card'){close();return applyCard()}
  if(x==='end'&&S.ph==='end')return endTurn();
  if(x==='paydebt'&&S.debt&&p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);say(`${nm(p)} paid ${sr(d.amt)}.`,`${nm(p)} دفع ${sa(d.amt)}.`);return afterDebt()}
- if(x==='bankrupt'&&S.ph==='debt'){close();return bankrupt()}
+ if(S.ph==='debt'&&worth(p)<(S.debt||{}).amt){if(x==='bkask'||x==='bkno'){BKC=x==='bkask';return render()}if(x==='bankrupt'&&BKC){close();return bankrupt()}}
  const m=x.match(/^([bsmu])(\d+)$/);const ok_=$('ov').dataset.k||'';if(m&&(ok_==='manage'||ok_==='deed'+m[2])){const i=+m[2],pid=S.cur;
   if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
   go();return ok_==='manage'?showManage():showSpace(i)}

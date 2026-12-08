@@ -18,9 +18,9 @@ try{lang=localStorage.getItem('spg-lang')||'both'}catch(e){}
 let SHUF=true;
 const playOrder=cfg=>{const c=cfg.map((x,k)=>({...x,k}));return SHUF?shuffle(c):c}; // k keeps each seat's colour and token
 // house rules: chosen on the setup / create-room screens (HR), stored in S.rules so every online client follows the host
-const RDEF={cash:1500,jp:false,go2:false,auc:true,jr:false};let HR={...RDEF};
-const rl=()=>(S&&S.rules)||RDEF;  // old saves have no S.rules → classic rules
-const hrUI=()=>`<p style="margin-top:12px"><b>${T('House rules','قواعد إضافية')}</b></p><div class="mb">${[1000,1500,2000].map(v=>`<button class="tgl" data-act="hrc${v}" aria-pressed="${HR.cash===v}">${T('Start '+sr(v),'البداية '+sa(v))}</button>`).join('')}</div><div class="mb">${[['jp','Free Parking jackpot','جائزة الموقف المجاني'],['go2','Double salary on GO','راتب مضاعف على انطلق'],['auc','Auction declined lands','مزاد على الأرض المتروكة'],['jr','No rent while in Jail','لا إيجار للمالك السجين']].map(([k,e,r])=>`<button class="tgl" data-act="hr${k}" aria-pressed="${HR[k]}">${T(e,r)}</button>`).join('')}</div>`;
+const RDEF={cash:1500,jp:false,go2:false,auc:true,jr:false,ev:true};let HR={...RDEF};
+const rl=()=>(S&&S.rules)||{...RDEF,ev:false};  // old saves have no S.rules → classic rules; a missing key (ev) reads as off so games in progress don't change
+const hrUI=()=>`<p style="margin-top:12px"><b>${T('House rules','قواعد إضافية')}</b></p><div class="mb">${[1000,1500,2000].map(v=>`<button class="tgl" data-act="hrc${v}" aria-pressed="${HR.cash===v}">${T('Start '+sr(v),'البداية '+sa(v))}</button>`).join('')}</div><div class="mb">${[['jp','Rest Stop jackpot','جائزة الاستراحة'],['ev','Build evenly','البناء بالتساوي'],['go2','Double salary on GO','راتب مضاعف على انطلق'],['auc','Auction declined lands','مزاد على الأرض المتروكة'],['jr','No rent while in Jail','لا إيجار للمالك السجين']].map(([k,e,r])=>`<button class="tgl" data-act="hr${k}" aria-pressed="${HR[k]}">${T(e,r)}</button>`).join('')}</div>`;
 const shufBtn=()=>`<div class="mb"><button class="tgl" data-act="shuf" aria-pressed="${SHUF}">${T('Shuffle play order','ترتيب لعب عشوائي')}</button></div>`;
 // token picker shared by local setup (acts tk/tp) and online create (acts nettk/nettp)
 let TKPICK=-1;const tokOf=(c,k)=>c.t??k;
@@ -44,7 +44,8 @@ const NET={on:false,host:true,applying:false,
  runsCpu(){return !this.on||this.host},  // only the host device drives computer players
  publish(q){}};                        // called by go() (not while applying a remote update) with the animation queue
 const stat=(pid,k,v=1)=>{if(S&&S.stat&&S.stat[pid])S.stat[pid][k]=(S.stat[pid][k]||0)+v};
-function actor(){if(!S)return -1;if(S.auc)return S.auc.in[S.auc.turn];if(S.trade)return S.trade.to;return S.cur} // seat whose input the game waits for
+function actor(){if(!S)return -1;if(S.auc)return aucBidder();if(S.trade)return S.trade.to;return S.cur} // seat whose input the game waits for
 
 let SPEEDF=1; const pace=ms=>Math.round(ms*SPEEDF);  // global animation/CPU pacing (1 = normal, 0.4 = fast)
 const EXT_ACTS=[], EXT_RENDER=[];  // module hooks: EXT_ACTS fns (x,btn)=>true if handled; EXT_RENDER fns run after render()
+EXT_ACTS.push(x=>{if(x!=='hrev')return false;HR.ev=!HR.ev;if($('ov').dataset.k==='online'){netReadCfg();showOnline()}else{readNames();showSetup()}return true}); // house-rule toggle not in 30_ui's hr regex

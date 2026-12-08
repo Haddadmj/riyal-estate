@@ -10,9 +10,10 @@ function rentOf(i,ctx={}){
  return 0;
 }
 function canBuild(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||S.h[i]>=5)return false;const g=grp(s.g);
- if(!mono(pid,s.g)||g.some(j=>S.m[j]))return false;if(S.h[i]===4&&g.some(j=>S.h[j]<4))return false; // houses: any order; hotel: every site in the set needs 4 houses first
+ if(!mono(pid,s.g)||g.some(j=>S.m[j]))return false;if(rl().ev&&g.some(j=>S.h[j]<S.h[i]))return false; // build evenly: only on a site with the fewest houses in the set
+ if(S.h[i]===4&&g.some(j=>S.h[j]<4))return false; // houses: any order; hotel: every site in the set needs 4 houses first
  if(S.h[i]===4?S.bt<1:S.bh<1)return false;return S.pl[pid].cash>=s.house}
-function canSell(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||!S.h[i])return false;return S.h[i]===5||!grp(s.g).some(j=>S.h[j]===5)} // sell hotels in the set before its houses
+function canSell(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||!S.h[i])return false;if(rl().ev&&grp(s.g).some(j=>S.h[j]>S.h[i]))return false;return S.h[i]===5||!grp(s.g).some(j=>S.h[j]===5)} // sell hotels in the set before its houses
 function canMort(pid,i){const s=D.sp[i];if(S.own[i]!==pid||S.m[i])return false;return s.t!=='p'||grp(s.g).every(j=>!S.h[j])}
 const mortCash=pid=>S.own.reduce((t,o,i)=>t+(canMort(pid,i)?D.sp[i].price/2:0),0); // cash a player could raise right now by mortgaging
 const lift=i=>Math.ceil(D.sp[i].price/2*1.1);
@@ -29,7 +30,7 @@ function afterPh(){return S.again&&!P().jail?'roll':'end'}
 function finish(){S.ph=S.over?'over':afterPh();S.offer=null;S.pend=null;S.debt=null;go()}
 function gainGo(p,exact){const x2=exact&&rl().go2,v=x2?400:200;stat(S.pl.indexOf(p),'go');p.cash+=v;
  say(x2?`${nm(p)} landed on GO and collected double: ${sr(v)}.`:`${nm(p)} passed GO and collected ${sr(v)}.`,x2?`${nm(p)} وقف على انطلق وجمع راتبًا مضاعفًا: ${sa(v)}.`:`${nm(p)} مرّ على انطلق وجمع ${sa(v)}.`)}
-const toPot=v=>{if(rl().jp)S.pot=(S.pot||0)+v}; // Free Parking jackpot: fees paid to the bank
+const toPot=v=>{if(rl().jp)S.pot=(S.pot||0)+v}; // Rest Stop jackpot: fees paid to the bank
 function move(n){const p=P();p.pos+=n;if(p.pos>=40){p.pos-=40;gainGo(p,!p.pos)}fxPath(S.cur,p.pos,'f');land()}
 function goTo(i,ctx){const p=P();if(i<=p.pos)gainGo(p,!i);p.pos=i;fxPath(S.cur,i,'f');land(ctx)}
 function jail(){const p=P();stat(S.cur,'jail');p.pos=10;fxPath(S.cur,10,'t');p.jail=true;p.jt=0;S.again=false;say(`${nm(p)} goes to Jail.`,`${nm(p)} يذهب إلى السجن.`);finish()}
@@ -49,13 +50,13 @@ function land(ctx={}){
  if(s.t==='tax'){say(`${nm(p)} pays ${s.en}: ${sr(s.amt)}.`,`${nm(p)} يدفع ${s.ar}: ${sa(s.amt)}.`);return charge(s.amt,-1)}
  if(s.t==='ch'||s.t==='cc'){const k=s.t,idx=S.decks[k].shift();S.pend={k,idx};S.ph='card';return go()}
  if(s.t==='gojail')return jail();
- if(s.t==='rest'&&S.pot){const v=S.pot;S.pot=0;fxTx(-1,S.cur,v);p.cash+=v;say(`${nm(p)} wins the Free Parking jackpot: ${sr(v)}!`,`${nm(p)} يربح جائزة الموقف المجاني: ${sa(v)}!`)}
+ if(s.t==='rest'&&S.pot){const v=S.pot;S.pot=0;fxTx(-1,S.cur,v);p.cash+=v;say(`${nm(p)} wins the Rest Stop jackpot: ${sr(v)}!`,`${nm(p)} يربح جائزة الاستراحة: ${sa(v)}!`)}
  finish();
 }
 function afterDebt(){if(S.pendMove){const n=S.pendMove;S.pendMove=0;S.debt=null;return move(n)}finish()}
 function charge(amt,to){const p=P();
  if(p.cash>=amt){pay(p,to,amt);return finish()}
- S.debt={amt,to};S.ph='debt';say(`${nm(p)} needs ${sr(amt)} — sell or mortgage to raise cash.`,`${nm(p)} يحتاج ${sa(amt)} — بِع أو ارهن لتوفير المبلغ.`);go()}
+ S.debt={amt,to};S.ph='debt';BKC=false;say(`${nm(p)} needs ${sr(amt)} — sell or mortgage to raise cash.`,`${nm(p)} يحتاج ${sa(amt)} — بِع أو ارهن لتوفير المبلغ.`);go()}
 function pay(p,to,amt){fxTx(S.pl.indexOf(p),to,amt);p.cash-=amt;if(to==='all'){const o=S.pl.filter(q=>q!==p&&!q.out),each=amt/o.length;o.forEach(q=>q.cash+=each)}else if(to>=0)S.pl[to].cash+=amt;else toPot(amt)}
 function applyCard(){
  const {k,idx}=S.pend,e=EFF[k][idx],p=P(),others=S.pl.filter(q=>q!==p&&!q.out);
@@ -98,13 +99,18 @@ function leaveJail(how){const p=P();
 function endTurn(){S.again=false;S.dbl=0;let n=S.cur;do{n=(n+1)%S.pl.length}while(S.pl[n].out);if(n<=S.cur){S.round++;if(S.hist)S.hist.push(S.pl.map(q=>q.out?0:worth(q)))}S.cur=n;S.ph='roll';
  if(S.limit&&S.round>S.limit)return timeUp();
  say(`${nm(P())}'s turn.`,`دور ${nm(P())}.`);go()}
-function bankrupt(){const p=P(),to=S.debt?S.debt.to:-1,cr=typeof to==='number'&&to>=0?S.pl[to]:null;
- S.own.forEach((o,i)=>{if(o!==S.cur)return;if(S.h[i]){if(S.h[i]===5)S.bt++;else S.bh+=S.h[i];S.h[i]=0}
+let BKC=false; // bankruptcy asked once: the action bar shows the confirm buttons
+function bankrupt(){const p=P(),to=S.debt?S.debt.to:-1,cr=typeof to==='number'&&to>=0?S.pl[to]:null,ids=S.own.map((o,i)=>o===S.cur?i:-1).filter(i=>i>=0);let bv=0;
+ ids.forEach(i=>{if(S.h[i]){bv+=S.h[i]*D.sp[i].house/2;if(S.h[i]===5)S.bt++;else S.bh+=S.h[i];S.h[i]=0}
   if(cr)S.own[i]=to;else{S.own[i]=-1;S.m[i]=false}});
- if(cr){cr.cash+=p.cash;cr.free.push(...p.free)}else p.free.forEach(k=>S.decks[k].push(EFF[k].findIndex(e=>e.free)));
- p.cash=0;p.free=[];p.out=true;S.debt=null;
+ const fee=cr?Math.min(mfee(ids),p.cash+bv+cr.cash):0; // creditor: buildings go back to the bank for half their cost; 10% fee on mortgaged lots received
+ if(cr){cr.cash+=p.cash+bv-fee;cr.free.push(...p.free)}else p.free.forEach(k=>S.decks[k].push(EFF[k].findIndex(e=>e.free)));
+ p.cash=0;p.free=[];p.out=true;S.debt=null;S.pendMove=0;BKC=false;
  say(`${nm(p)} is bankrupt${cr?' — everything goes to '+nm(cr):''}.`,`${nm(p)} أعلن إفلاسه${cr?' — وتذهب ممتلكاته إلى '+nm(cr):''}.`);
+ if(bv&&cr)say(`The bank buys back the buildings: ${nm(cr)} gets ${sr(bv)}.`,`البنك يشتري المباني: ${nm(cr)} يحصل على ${sa(bv)}.`);
+ if(fee)say(`${nm(cr)} pays the bank ${sr(fee)} (10% fee on the mortgaged lands received).`,`${nm(cr)} يدفع للبنك ${sa(fee)} (رسوم ١٠٪ على الأراضي المرهونة المستلمة).`);
  const alive=S.pl.filter(q=>!q.out);if(alive.length===1){S.over=true;S.ph='over';say(`${nm(alive[0])} wins the game!`,`${nm(alive[0])} فاز باللعبة!`);go();return showWin(alive[0])}
+ if(!cr&&rl().auc&&ids.length){S.aucQ=ids;return startAuction(S.aucQ.shift())} // lands back with the bank go to auction one by one; aucEnd then ends the turn
  endTurn()}
 const worth=p=>{const pi=S.pl.indexOf(p);return p.cash+S.own.reduce((t,o,i)=>o===pi?t+(S.m[i]?0:D.sp[i].price/2)+(S.h[i]?S.h[i]*D.sp[i].house/2:0):t,0)};
 
@@ -113,10 +119,13 @@ function timeUp(){const alive=S.pl.filter(q=>!q.out).sort((x,y)=>worth(y)-worth(
 // ---------- computer players ----------
 const LV={easy:{keep:300,buildKeep:600,skip:.3,jailPay:700},normal:{keep:120,buildKeep:350,skip:0,jailPay:450},hard:{keep:40,buildKeep:180,skip:0,jailPay:200}};
 const lv=p=>LV[p.lvl]||LV.normal;
-function cpuBuild(pid){let n=0,p=S.pl[pid],K=lv(p).buildKeep;while(n++<20){const opts=S.own.map((o,i)=>o===pid&&canBuild(pid,i)&&p.cash-D.sp[i].house>=K?i:-1).filter(i=>i>=0);if(!opts.length)break;build(opts.sort((x,y)=>S.h[x]-S.h[y])[0])}
+function cpuBuild(pid){let n=0,p=S.pl[pid],K=lv(p).buildKeep;S.own.forEach((o,i)=>{if(o===pid&&S.m[i]&&D.sp[i].t==='p'&&mono(pid,D.sp[i].g)&&p.cash-lift(i)>=K)unmort(i)});while(n++<20){const opts=S.own.map((o,i)=>o===pid&&canBuild(pid,i)&&p.cash-D.sp[i].house>=K?i:-1).filter(i=>i>=0);if(!opts.length)break;build(opts.sort((x,y)=>S.h[x]-S.h[y])[0])}
  S.own.forEach((o,i)=>{if(o===pid&&S.m[i]&&p.cash-lift(i)>=500)unmort(i)})}
-function cpuRaise(pid,need){const p=S.pl[pid];let n=0;while(p.cash<need&&n++<80){const s=S.own.map((o,i)=>canSell(pid,i)?i:-1).filter(i=>i>=0);if(s.length){sell(s[0]);continue}
- const m=S.own.map((o,i)=>canMort(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>D.sp[x].price-D.sp[y].price);if(!m.length)break;mort(m[0])}}
+// raise cash: mortgage lands outside full sets (cheapest first), then sell buildings evenly, then mortgage set lands
+function cpuRaise(pid,need){const p=S.pl[pid],inSet=i=>D.sp[i].t==='p'&&mono(pid,D.sp[i].g);let n=0;while(p.cash<need&&n++<80){
+ const m=S.own.map((o,i)=>canMort(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>inSet(x)-inSet(y)||D.sp[x].price-D.sp[y].price);if(m.length&&!inSet(m[0])){mort(m[0]);continue}
+ const s=S.own.map((o,i)=>canSell(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>S.h[y]-S.h[x]);if(s.length){sell(s[0]);continue}
+ if(!m.length)break;mort(m[0])}}
 function cpuAct(){busy=false;const p=P();if(!p.cpu||S.over)return;
  if(S.trade||S.ph==='auction')return;if(S.ph==='roll'){if(cpuTradeTurn())return;cpuBuild(S.cur);if(p.jail){if(p.free.length)return leaveJail('card');if(p.cash>=lv(p).jailPay&&S.round<=12)return leaveJail('pay')}return roll()}
  if(S.ph==='buy'){const s=D.sp[S.offer],L=lv(p);if(p.cash-s.price>=(rl().auc?L.keep:L.keep/2)&&Math.random()>=L.skip)return buy();return skip()}  // no auctions: no second chance at a lower price, so keep a smaller reserve
