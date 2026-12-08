@@ -43,7 +43,7 @@ function render(){
  if(human){
   if(S.ph==='roll'){if(p.jail){ac=btn('jroll','Roll for doubles','ارمِ لتشابه الرقمين')+btn('jpay','Pay SR 50','ادفع ٥٠ ريال','alt',p.cash<50)+(p.free.length?btn('jcard','Use free card','استخدم البطاقة','alt'):'')}
    else ac=btn('roll',S.again?'Roll again':'Roll dice',S.again?'ارمِ مرة أخرى':'ارمِ النرد')}
-  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price))+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
+  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price),'',p.cash<s.price)+(p.cash<s.price?btn('manage','Mortgage','رهن','alt'):'')+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
   if(S.ph==='card')ac=btn('card','Read card','اقرأ البطاقة');
   if(S.ph==='debt'){const d=S.debt;ac=btn('paydebt','Pay '+sr(d.amt),'ادفع '+sa(d.amt),'',p.cash<d.amt)+btn('manage','Sell / mortgage','بيع / رهن','alt')+btn('bankrupt','Declare bankruptcy','أعلن الإفلاس','warn')}
   if(S.ph==='end')ac=btn('end','End turn','إنهاء الدور')+btn('manage','Build / manage','بناء / إدارة','alt');
@@ -214,7 +214,7 @@ document.addEventListener('click',e=>{
  if(x==='jroll'&&S.ph==='roll')return roll();
  if(x==='jpay'&&p.cash>=50)return leaveJail('pay');
  if(x==='jcard'&&p.free.length)return leaveJail('card');
- if(x==='buy'&&S.ph==='buy')return buy();if(x==='skip'&&S.ph==='buy')return skip();
+ if(x==='buy'&&S.ph==='buy'&&p.cash>=D.sp[S.offer].price)return buy();if(x==='skip'&&S.ph==='buy')return skip();
  if(x==='card'&&S.ph==='card')return showCard();
  if(x==='cardok'&&S.ph==='card'){close();return applyCard()}
  if(x==='end'&&S.ph==='end')return endTurn();

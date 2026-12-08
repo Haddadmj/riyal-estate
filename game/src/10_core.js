@@ -14,6 +14,7 @@ function canBuild(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||S.h[i]>=5
  if(S.h[i]===4?S.bt<1:S.bh<1)return false;return S.pl[pid].cash>=s.house}
 function canSell(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||!S.h[i])return false;return S.h[i]===5||!grp(s.g).some(j=>S.h[j]===5)} // sell hotels in the set before its houses
 function canMort(pid,i){const s=D.sp[i];if(S.own[i]!==pid||S.m[i])return false;return s.t!=='p'||grp(s.g).every(j=>!S.h[j])}
+const mortCash=pid=>S.own.reduce((t,o,i)=>t+(canMort(pid,i)?D.sp[i].price/2:0),0); // cash a player could raise right now by mortgaging
 const lift=i=>Math.ceil(D.sp[i].price/2*1.1);
 function build(i){const s=D.sp[i],p=S.pl[S.own[i]];stat(S.own[i],'builds');SFX.play('build');p.cash-=s.house;if(S.h[i]===4){S.bt--;S.bh+=4}else S.bh--;S.h[i]++;
  say(`${nm(p)} built ${S.h[i]===5?'a hotel':'a house'} on ${s.en} (−${sr(s.house)}).`,`${nm(p)} بنى ${S.h[i]===5?'فندقًا':'منزلًا'} في ${s.ar} (−${sa(s.house)}).`)}
@@ -36,7 +37,7 @@ function land(ctx={}){
  const p=P(),i=p.pos,s=D.sp[i];
  if(s.t==='p'||s.t==='st'||s.t==='ut'){
   const o=S.own[i];
-  if(o<0){if(p.cash>=s.price){S.offer=i;S.ph='buy';say(`${nm(p)} landed on ${s.en} — buy it for ${sr(s.price)}${rl().auc?' or auction it':''}.`,`${nm(p)} وقف على ${s.ar} — اشترِها بـ${sa(s.price)}${rl().auc?' أو اطرحها في المزاد':''}.`);return go()}
+  if(o<0){if(p.cash+mortCash(S.cur)>=s.price){S.offer=i;S.ph='buy';say(`${nm(p)} landed on ${s.en} — buy it for ${sr(s.price)}${p.cash<s.price?' (mortgage lands to raise the cash)':''}${rl().auc?' or auction it':''}.`,`${nm(p)} وقف على ${s.ar} — اشترِها بـ${sa(s.price)}${p.cash<s.price?' (ارهن أراضيك لتوفير المبلغ)':''}${rl().auc?' أو اطرحها في المزاد':''}.`);return go()}
    if(!rl().auc){say(`${nm(p)} landed on ${s.en} but can't afford it — it stays with the bank.`,`${nm(p)} وقف على ${s.ar} ولا يملك ثمنها — تبقى للبنك.`);return finish()}
    say(`${nm(p)} landed on ${s.en} but can't afford it — it goes to auction.`,`${nm(p)} وقف على ${s.ar} ولا يملك ثمنها — تُطرح في المزاد.`);return startAuction(i)}
   if(o===S.cur||S.m[i]){return finish()}
