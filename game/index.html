@@ -713,7 +713,7 @@ function btn(act,en,ar,cls='',dis=false,why){return `<button data-act="${act}" c
 // game log, derived at render time: who each line is about (earliest player name in it), round breaks at "X's turn." lines, no buy/auction prompt
 const logWho=l=>{let b=-1,bi=1e9;S.pl.forEach((q,k)=>{const j=l.en.indexOf(nm(q));if(j>=0&&(j<bi||j===bi&&nm(q).length>nm(S.pl[b]).length)){bi=j;b=k}});return b};
 const isTurn=l=>/'s turn\.$/.test(l.en);
-const logP=l=>{const k=logWho(l);return `<p>${k>=0?`<i class="ldot" style="background:${S.pl[k].col}"></i>`:''}<span class="en">${l.en.replace(/ — buy it for .*$/,'.')}</span><span class="ar">${l.ar.replace(/ — اشترِها بـ.*$/,'.')}</span></p>`};
+const logP=l=>{const k=logWho(l);return `<p>${k>=0?`<i class="ldot" style="background:${S.pl[k].col}"></i>`:''}<span class="en">${l.en.replace(/\.? — buy it for .*$/,'.')}</span><span class="ar">${l.ar.replace(/\.? — اشترِها بـ.*$/,'.')}</span></p>`};
 function logHTML(){const L=S.log,brk=[];let prev=L.length<80?0:null; // the round goes up when the next seat is not after the last one (endTurn)
  for(let j=L.length-1;j>=0;j--)if(isTurn(L[j])){const k=logWho(L[j]);brk[j]=prev!=null&&k>=0&&k<=prev;prev=k}
  let r=S.round,h=L.length?`<p class="lrnd">${T('Round '+r,'الجولة '+a(r))}</p>`:'';
