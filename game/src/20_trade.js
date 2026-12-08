@@ -138,7 +138,7 @@ function cpuTradeTurn(){const pid=S.cur,me=S.pl[pid],L=LVL(pid);if(!NET.runsCpu(
  const extra=L==='hard'?80:200,cool=L==='hard'?2:4;
  for(let g=0;g<8;g++){const ids=grp(g),miss=ids.filter(j=>S.own[j]!==pid);if(ids.length<2||miss.length!==1)continue;
   const i=miss[0],o=S.own[i];if(o<0||o===pid||S.pl[o].out||ids.some(j=>S.h[j])||(S.decl[pid+'-'+i]||0)>=S.round)continue;
-  const want=D.sp[i].price*2+50;let t=null;
+  const want=Math.ceil(D.sp[i].price*(S.pl[o].cpu?3.8:2)/10)*10+50;let t=null; // a computer seller wants ~3.3-3.75x for a set-completing lot (propVal)
   if(me.cash>=want+extra)t={from:pid,to:o,give:[],get:[i],cashGive:want,cashGet:0};
   else{const spare=S.own.map((ow,j)=>ow===pid&&tradable(pid,j)&&!(D.sp[j].t==='p'&&(D.sp[j].g===g||ownsIn(pid,D.sp[j].g)>=2||grp(D.sp[j].g).every(k=>k===j||S.own[k]===o)))?j:-1).filter(j=>j>=0).sort((x,y)=>D.sp[y].price-D.sp[x].price)[0];
    if(spare!==undefined){const c=Math.max(0,Math.ceil((want-D.sp[spare].price)/10)*10);if(me.cash>=c+150)t={from:pid,to:o,give:[spare],get:[i],cashGive:c,cashGet:0}}}
