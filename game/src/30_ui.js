@@ -52,7 +52,7 @@ function render(){
   $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
- const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${p.cpu?' '+T('(computer)','(الكمبيوتر)'):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
+ const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
  const m=ANIM.on?null:S.msg,mh=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';if($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
  if(!ANIM.on){const rc=recap();$('recap').innerHTML=rc.map(logP).join('');const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
@@ -73,7 +73,7 @@ function render(){
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
-  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${T('Computer','كمبيوتر')}</span>`:''}</div>
+  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} properties · worth ${sr(worth(q))}`,`${a(props.length)} عقار · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');

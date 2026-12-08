@@ -20,7 +20,7 @@ function validS(s){try{
   if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<D.toks.length))p.tok=0;p.n=p.n.slice(0,24);
   if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
  if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
- const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:[1000,1500,2000].includes(r.cash)?r.cash:RDEF.cash,jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr};
+ const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:[1000,1500,2000].includes(r.cash)?r.cash:RDEF.cash,jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
  if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
  if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
  if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
