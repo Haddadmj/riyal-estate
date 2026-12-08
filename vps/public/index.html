@@ -914,7 +914,7 @@ document.addEventListener('click',e=>{
  if(x==='bankrupt'&&S.ph==='debt'){close();return bankrupt()}
  const m=x.match(/^([bsmu])(\d+)$/);const ok_=$('ov').dataset.k||'';if(m&&(ok_==='manage'||ok_==='deed'+m[2])){const i=+m[2],pid=S.cur;
   if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
-  save();render();return ok_==='manage'?showManage():showSpace(i)}
+  go();return ok_==='manage'?showManage():showSpace(i)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ov').classList.contains('show')&&$('ov').dataset.k!=='card'&&$('ov').dataset.k!=='setup'&&$('ov').dataset.k!=='trade')close();
  if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('cell')){e.preventDefault();showSpace(+e.target.dataset.i)}});
