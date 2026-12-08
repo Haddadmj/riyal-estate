@@ -174,9 +174,9 @@ document.addEventListener('pointerdown',()=>$('tip').classList.remove('on'));
 
 // ---------- events ----------
 document.addEventListener('click',e=>{
- if(e.target===$('ov')&&!['card','setup','trade','auction','home'].includes($('ov').dataset.k)){if($('ov').dataset.k==='tradeb')TB=null;close();return render()} // click on the dimmed backdrop closes non-blocking dialogs
+ SFX.unlock();if(e.target===$('ov')&&!['card','setup','trade','auction','home'].includes($('ov').dataset.k)){if($('ov').dataset.k==='tradeb')TB=null;close();return render()} // click on the dimmed backdrop closes non-blocking dialogs
  const c=e.target.closest('.cell');if(c&&!e.target.closest('button')){showSpace(+c.dataset.i);return}
- SFX.unlock();const b=e.target.closest('[data-act],[data-lang]');if(!b)return;
+ const b=e.target.closest('[data-act],[data-lang]');if(!b)return;
  if(b.dataset.lang){lang=b.dataset.lang;try{localStorage.setItem('spg-lang',lang)}catch(_){}render();return}
  let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur);
  if(x==='close'){close();return render()}

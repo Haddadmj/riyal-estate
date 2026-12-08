@@ -32,7 +32,8 @@ const SFX=(()=>{
   win(t){[523,659,784,1047].forEach((f,i)=>tone(f,t+i*.12,.25,{type:'triangle',vol:.3}));
    [523,659,784].forEach(f=>tone(f*2,t+.5,.7,{type:'triangle',vol:.14}));tone(1047,t+.5,.7,{vol:.2})},
   click(t){tone(1800,t,.02,{type:'triangle',vol:.08})},
-  error(t){tone(140,t,.18,{type:'sine',vol:.35,f2:90})}
+  rent(t){knock(t,260,.5);hiss(t+.06,.1,{freq:6000,q:2,vol:.2});tone(2637,t+.1,.5,{vol:.3});tone(3951,t+.1,.35,{vol:.12})}, // cash register: drawer + bell
+  bankrupt(t){tone(392,t,1.1,{type:'sawtooth',vol:.12,f2:65});tone(294,t+.15,1,{type:'triangle',vol:.2,f2:49})}
  };
  return {
   unlock(){try{if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;ctx=new AC();

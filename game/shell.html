@@ -199,10 +199,14 @@ main.table.zm #acts:empty{display:none}main.table.zm .zbtn{position:fixed;bottom
 /* animation layer */
 .pc.hop{animation:hop .26s ease-out}@keyframes hop{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-38%) scale(1.15)}100%{transform:none}}
 .die.tum{animation:tum .12s linear infinite}@keyframes tum{0%{transform:rotate(-14deg) translateY(-3px)}50%{transform:rotate(12deg)}100%{transform:rotate(-14deg) translateY(-3px)}}
-.flyn{position:fixed;z-index:60;width:42px;height:22px;margin:-11px 0 0 -21px;border:1.5px solid;border-radius:3px;display:grid;place-items:center;font:900 11px/1 "Playfair Display",serif;transition:transform .8s cubic-bezier(.3,.7,.3,1),opacity .8s;pointer-events:none;box-shadow:0 4px 10px rgba(0,0,0,.3)}
-.flt{position:fixed;z-index:61;transform:translate(-50%,-50%);font:900 18px/1 Cairo;white-space:nowrap;pointer-events:none;animation:flt 1.4s ease-out forwards;text-shadow:0 1px 0 #fff,0 0 6px #fff}
+.flyn{position:fixed;z-index:60;width:42px;height:22px;margin:-11px 0 0 -21px;border:1.5px solid;border-radius:3px;display:grid;place-items:center;font:900 11px/1 "Playfair Display",serif;transition:transform calc(.8s*var(--spd,1)) cubic-bezier(.3,.7,.3,1),opacity calc(.8s*var(--spd,1));pointer-events:none;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+.flt{position:fixed;z-index:61;transform:translate(-50%,-50%);font:900 18px/1 Cairo;white-space:nowrap;pointer-events:none;animation:flt calc(1.4s*var(--spd,1)) ease-out forwards;text-shadow:0 1px 0 #fff,0 0 6px #fff}
 .flt.up{color:#0b7a3a}.flt.dn{color:#c62828}@keyframes flt{0%{opacity:0;transform:translate(-50%,-30%)}15%{opacity:1}100%{opacity:0;transform:translate(-50%,-260%)}}
 .pl.fup{animation:fup .9s}.pl.fdn{animation:fdn .9s}@keyframes fup{30%{background:#d9f5e3}}@keyframes fdn{30%{background:#fde1df}}
+.pl.rentp{animation:fup .9s,rentp .7s}.sc.rentp{animation:rentp .7s}@keyframes rentp{35%{transform:scale(1.05);box-shadow:0 0 0 4px var(--gold)}}
+.cell.gop{animation:gop calc(.7s*var(--spd,1))}@keyframes gop{40%{box-shadow:inset 0 0 0 5px var(--gold);background:#fff3c4}}
+.pc.bust{animation:bust calc(1s*var(--spd,1)) forwards}@keyframes bust{40%{filter:grayscale(1)}100%{filter:grayscale(1);opacity:0;transform:scale(.5) rotate(-30deg)}}
+.flyn.cf{top:-30px;transition:none;animation:cf calc(2s*var(--spd,1)) ease-in forwards}@keyframes cf{to{transform:translate(var(--x),105vh) rotate(var(--r))}}
 .flip{perspective:1000px;width:min(100%,360px);aspect-ratio:2/1.15;margin:0 auto;animation:deal .45s cubic-bezier(.2,.8,.3,1.2)}
 @keyframes deal{0%{transform:translateY(40px) scale(.5) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
 .fin{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.3,.7,.3,1);transform-style:preserve-3d}.flip.show .fin{transform:rotateY(180deg)}

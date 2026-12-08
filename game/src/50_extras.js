@@ -56,7 +56,8 @@ function chartSVG(){
  ends.forEach(e=>{const p=S.pl[e.k],nmx=String(p.n).slice(0,11);g+=`<circle cx="${x(n-1)}" cy="${y(hist[n-1][e.k]||0)}" r="3" fill="${p.col}"/><text x="${x(n-1)+6}" y="${Math.min(H-B,e.y)+3}" font-size="12" font-weight="700" fill="${p.col}">${esc(nmx)}</text>`});
  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth by round">${g}</svg>`}
 function showSummary(win,quiet){
- if(!quiet)SFX.play('win');
+ if(ANIM.on)return setTimeout(()=>showSummary(win,quiet),150); // open after the last move/money/bankrupt animation
+ if(!quiet){SFX.play('win');confetti()}
  const rows=S.pl.map((p,k)=>({p,k,w:p.out?0:worth(p),props:S.own.filter(o=>o===k).length,
   hs:S.own.reduce((t,o,i)=>o===k&&S.h[i]<5?t+S.h[i]:t,0),ht:S.own.reduce((t,o,i)=>o===k&&S.h[i]===5?t+1:t,0)}))
   .sort((u,v)=>(u.p===win?-1:v.p===win?1:0)||(u.p.out-v.p.out)||(v.w-u.w));

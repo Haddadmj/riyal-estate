@@ -27,7 +27,7 @@ function unmort(i){const s=D.sp[i],p=S.pl[S.own[i]];p.cash-=lift(i);S.m[i]=false
 // ---------- turn flow ----------
 function afterPh(){return S.again&&!P().jail?'roll':'end'}
 function finish(){S.ph=S.over?'over':afterPh();S.offer=null;S.pend=null;S.debt=null;go()}
-function gainGo(p,exact){const x2=exact&&rl().go2,v=x2?400:200;stat(S.pl.indexOf(p),'go');p.cash+=v;
+function gainGo(p,exact){const x2=exact&&rl().go2,v=x2?400:200;stat(S.pl.indexOf(p),'go');fxTx(-1,S.pl.indexOf(p),v);p.cash+=v;
  say(x2?`${nm(p)} landed on GO and collected double: ${sr(v)}.`:`${nm(p)} passed GO and collected ${sr(v)}.`,x2?`${nm(p)} وقف على انطلق وجمع راتبًا مضاعفًا: ${sa(v)}.`:`${nm(p)} مرّ على انطلق وجمع ${sa(v)}.`)}
 const toPot=v=>{if(rl().jp)S.pot=(S.pot||0)+v}; // Free Parking jackpot: fees paid to the bank
 function move(n){const p=P();p.pos+=n;if(p.pos>=40){p.pos-=40;gainGo(p,!p.pos)}fxPath(S.cur,p.pos,'f');land()}
