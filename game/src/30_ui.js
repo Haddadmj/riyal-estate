@@ -15,8 +15,8 @@ function drawBoard(){
    const ic=s.icon?`<div class="ico">${s.icon}</div>`:`<div class="ico" style="font-size:calc(2.4cqw);color:#0d5a48">◆</div>`;
    const pr=s.price?M(s.price):s.amt?T('Pay '+sr(s.amt),'ادفع '+sa(s.amt)):'';
    inner=`<div class="si" style="transform:translate(-50%,-50%) rotate(${rot}deg)">${band}<div class="nm"><span class="en">${s.en}</span><span class="ar">${s.ar}</span></div>${ic}<div class="pr">${pr}</div><div class="own" id="ow${i}"></div></div>`}
-  h+=`<div class="cell" id="c${i}" data-i="${i}" style="grid-row:${r+1};grid-column:${c+1}" tabindex="0" aria-label="${s.en}">${inner}<div class="tk" id="tk${i}"></div></div>`});
- h+=`<div class="center"><div class="sky">${D.sky}</div><div class="who" id="who"></div><div class="dice"><div class="die" id="d0"></div><div class="die" id="d1"></div></div><div class="msg" id="msg"></div><div class="acts" id="acts"></div></div>`;
+  h+=`<div class="cell" id="c${i}" data-i="${i}" style="grid-row:${r+1};grid-column:${c+1}" tabindex="${i?-1:0}" aria-label="${s.en}">${inner}<div class="tk" id="tk${i}"></div></div>`});
+ h+=`<div class="center"><div class="sky">${D.sky}</div><div class="who" id="who"></div><div class="dice"><div class="die" id="d0"></div><div class="die" id="d1"></div></div><div class="msg" id="msg" aria-live="polite"></div><div class="recap" id="recap"></div><div class="acts" id="acts"></div></div>`;
  b.innerHTML=h;
 }
 const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
@@ -27,30 +27,49 @@ function notesOf(c){ // realistic spread: like the printed start (2x500 3x100 2x
  for(const [v,n] of want){const k=Math.min(n,Math.floor(r/v));cnt[v]=k;r-=k*v}
  for(const v of [500,100,50,20,10,5,1]){const k=Math.floor(r/v);cnt[v]=(cnt[v]||0)+k;r-=k*v}return cnt}
 function wallet(c){let h='';const cn=notesOf(c);for(const [v,bg,ink] of NOTES){const n=cn[v];if(n)h+=`<span class="nt" style="background:${bg};border-color:${ink};color:${ink}">${v}<b>${n}</b></span>`}return h||`<span class="meta">${T('Empty wallet','المحفظة فارغة')}</span>`}
-function btn(act,en,ar,cls='',dis=false){return `<button data-act="${act}" class="${cls}" ${dis?'disabled':''}>${T(en,ar)}</button>`}
+const tl=(en,ar)=>lang==='ar'?ar:en, tlb=(en,ar)=>lang==='both'?en+' · '+ar:tl(en,ar); // plain text in the current language: aria-labels, default names / titles
+const need=n=>['Need '+sr(n)+' more','تحتاج '+sa(n)+' إضافية'];
+function btn(act,en,ar,cls='',dis=false,why){return `<button data-act="${act}" class="${cls}" ${dis?'disabled':''}${dis&&why?` title="${esc(tlb(...why))}" aria-label="${esc(tl(en,ar)+' — '+tl(...why))}"`:''}>${T(en,ar)}</button>`}
+// game log, derived at render time: who each line is about (earliest player name in it), round breaks at "X's turn." lines, no buy/auction prompt
+const logWho=l=>{let b=-1,bi=1e9;S.pl.forEach((q,k)=>{const j=l.en.indexOf(nm(q));if(j>=0&&(j<bi||j===bi&&nm(q).length>nm(S.pl[b]).length)){bi=j;b=k}});return b};
+const isTurn=l=>/'s turn\.$/.test(l.en);
+const logP=l=>{const k=logWho(l);return `<p>${k>=0?`<i class="ldot" style="background:${S.pl[k].col}"></i>`:''}<span class="en">${l.en.replace(/ — buy it for .*$/,'.')}</span><span class="ar">${l.ar.replace(/ — اشترِها بـ.*$/,'.')}</span></p>`};
+function logHTML(){const L=S.log,brk=[];let prev=L.length<80?0:null; // the round goes up when the next seat is not after the last one (endTurn)
+ for(let j=L.length-1;j>=0;j--)if(isTurn(L[j])){const k=logWho(L[j]);brk[j]=prev!=null&&k>=0&&k<=prev;prev=k}
+ let r=S.round,h=L.length?`<p class="lrnd">${T('Round '+r,'الجولة '+a(r))}</p>`:'';
+ L.slice(0,40).forEach((l,j)=>{h+=logP(l);if(brk[j]&&--r>0&&j<39)h+=`<p class="lrnd">${T('Round '+r,'الجولة '+a(r))}</p>`});return h}
+// lines from other players since this seat's last turn (shown at the start of a turn)
+function recap(){if(S.ph!=='roll'||S.again||P().cpu||!NET.mine(S.cur))return [];const o=[];
+ for(let j=1;j<S.log.length&&o.length<3;j++){const l=S.log[j];if(logWho(l)===S.cur&&!isTurn(l))break;if(!isTurn(l))o.push(l)}return o.reverse()}
+const cellLbl=i=>{const s=D.sp[i],o=S.own[i],on=S.pl.filter((q,k)=>!q.out&&(VIS[k]??q.pos)===i);
+ return [tl(s.en,s.ar),o>=0&&tl('owner '+S.pl[o].n,'المالك '+S.pl[o].n),S.m[i]&&tl('mortgaged','مرهون'),S.h[i]&&(S.h[i]===5?tl('hotel','فندق'):tl(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل')),on.length&&tl('here: ','هنا: ')+on.map(q=>q.n).join(lang==='ar'?'، ':', ')].filter(Boolean).join(lang==='ar'?'، ':', ')};
+let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1'}catch(e){} // ACTF: keep focus on the action buttons; RET: focus to restore when a dialog closes
 function render(){
- document.body.className='l-'+lang;document.querySelectorAll('.top,.band2,#mod').forEach(el=>el.dir=lang==='ar'?'rtl':'ltr');document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
+ document.body.className='l-'+lang;document.documentElement.lang=lang==='ar'?'ar':'en';document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.querySelectorAll('.top,.band2,#mod').forEach(el=>el.dir=lang==='ar'?'rtl':'ltr');document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
  if(!S)return;
  if(VIS.length!==S.pl.length)syncVis();drawTokens();
  D.sp.forEach((s,i)=>{$('c'+i).classList.toggle('mort',S.m[i]);
-  const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
+  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
  const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${p.cpu?' '+T('(computer)','(الكمبيوتر)'):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
- const m=ANIM.on?null:S.msg;$('msg').innerHTML=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';
+ const m=ANIM.on?null:S.msg,mh=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';if($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
+ if(!ANIM.on){const rc=recap();$('recap').innerHTML=rc.map(logP).join('');const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
+ const tp=$('tips');if(tp)tp.hidden=TIPS||S.over||!!S.lobby;
  let ac='';const human=!p.cpu&&!S.over&&!ANIM.on&&NET.mine(S.cur);
  if(human){
-  if(S.ph==='roll'){if(p.jail){ac=btn('jroll','Roll for doubles','ارمِ لتشابه الرقمين')+btn('jpay','Pay SR 50','ادفع ٥٠ ريال','alt',p.cash<50)+(p.free.length?btn('jcard','Use free card','استخدم البطاقة','alt'):'')}
+  if(S.ph==='roll'){if(p.jail){ac=btn('jroll','Roll for doubles','ارمِ لتشابه الرقمين')+btn('jpay','Pay SR 50','ادفع ٥٠ ريال','alt',p.cash<50,need(50-p.cash))+(p.free.length?btn('jcard','Use free card','استخدم البطاقة','alt'):'')}
    else ac=btn('roll',S.again?'Roll again':'Roll dice',S.again?'ارمِ مرة أخرى':'ارمِ النرد')}
-  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price),'',p.cash<s.price)+(p.cash<s.price?btn('manage','Mortgage','رهن','alt'):'')+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
+  if(S.ph==='buy'){const s=D.sp[S.offer];ac=btn('buy','Buy for '+sr(s.price),'اشترِ بـ'+sa(s.price),'',p.cash<s.price,need(s.price-p.cash))+(p.cash<s.price?btn('manage','Mortgage','رهن','alt'):'')+btn('skip',rl().auc?'Auction it':'Pass',rl().auc?'اطرحها في المزاد':'لا أشتري','alt')+btn('deed'+S.offer,'View deed','عرض الصك','alt')}
   if(S.ph==='card')ac=btn('card','Read card','اقرأ البطاقة');
   if(S.ph==='debt'){const d=S.debt;ac=btn('paydebt','Pay '+sr(d.amt),'ادفع '+sa(d.amt),'',p.cash<d.amt)+btn('manage','Sell / mortgage','بيع / رهن','alt')+btn('bankrupt','Declare bankruptcy','أعلن الإفلاس','warn')}
   if(S.ph==='end')ac=btn('end','End turn','إنهاء الدور')+btn('manage','Build / manage','بناء / إدارة','alt');
   if(UNDO&&['roll','end'].includes(S.ph))ac+=btn('undo','Undo','تراجع','alt');
  }
  if(S.over)ac=btn('xresults','Game results','نتائج اللعبة')+btn('newgame','New game','لعبة جديدة','alt'); // reopen the summary after closing it
- $('acts').innerHTML=ac;
+ {const ae=document.activeElement;if($('acts').contains(ae))ACTF=ae.dataset.act;else if(ae&&ae!==document.body)ACTF=null;
+  $('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
@@ -58,21 +77,26 @@ function render(){
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} properties · worth ${sr(worth(q))}`,`${a(props.length)} عقار · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
- $('log').innerHTML=S.log.slice(0,40).map(l=>`<p><span class="en">${l.en}</span><span class="ar">${l.ar}</span></p>`).join('');
+ $('log').innerHTML=logHTML();
  if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&!p.cpu&&$('ov').dataset.k!=='card')showCard(!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
- const sb=$('snd');if(sb){sb.setAttribute('aria-pressed',!SFX.muted);sb.setAttribute('aria-label',SFX.muted?'Sound off':'Sound on');sb.title=SFX.muted?'Sound off · الصوت مغلق':'Sound on · الصوت يعمل';
+ const sb=$('snd');if(sb){sb.setAttribute('aria-pressed',!SFX.muted);sb.setAttribute('aria-label',SFX.muted?tl('Sound off','الصوت مغلق'):tl('Sound on','الصوت يعمل'));sb.title=SFX.muted?'Sound off · الصوت مغلق':'Sound on · الصوت يعمل';
   sb.innerHTML=`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${SFX.muted?'<path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`}
  const fb=$('spd');if(fb){const fast=SPEEDF<1;fb.innerHTML=`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 6l7 6-7 6z"/>${fast?'<path d="M12 6l7 6-7 6z"/>':''}</svg>${fast?T('Fast','سريع'):T('Normal','عادي')}`;
   fb.title=fast?'Animation speed: fast (tap for normal) · سرعة الحركة: سريعة':'Animation speed: normal (tap for fast) · سرعة الحركة: عادية';fb.setAttribute('aria-label',fb.title);fb.setAttribute('aria-pressed',fast)}
-}
+ markAr()}
+const markAr=()=>document.querySelectorAll('.ar:not([lang]),.nA:not([lang])').forEach(e=>e.lang='ar'); // shortcut: tags Arabic spans after the fact; better done once in T()/M() (00_base.js)
 function go(){const pub=S&&!NET.applying;if(pub)S.seq=(S.seq||0)+1;save();if(pub)NET.publish({dice:UIQ.dice,path:UIQ.path.slice(),tx:UIQ.tx.slice()});render();animate()}
 
 // ---------- modals ----------
-function open(h,k){const md=$('mod'),same=!!k&&$('ov').dataset.k===k&&$('ov').classList.contains('show'),top=md.scrollTop,act=document.activeElement&&md.contains(document.activeElement)&&document.activeElement.dataset.act;
- $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');
- if(same){const f=act&&md.querySelector(`[data-act="${act}"]`);if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
- const f=md.querySelector('button,input');if(f)f.focus()}
-function close(){$('ov').classList.remove('show');$('ov').dataset.k=''}
+function open(h,k){if(!$('ov').classList.contains('show')){const ae=document.activeElement;RET=ae&&ae!==document.body?{el:ae,act:ae.dataset&&ae.dataset.act,acts:!!ae.closest('#acts')}:null}
+ const md=$('mod'),same=!!k&&$('ov').dataset.k===k&&$('ov').classList.contains('show'),top=md.scrollTop,act=document.activeElement&&md.contains(document.activeElement)&&document.activeElement.dataset.act;
+ $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
+ const hd=md.querySelector('h3,h4,.dh .n');if(hd){hd.id=hd.id||'modh';md.setAttribute('aria-labelledby',hd.id)}else md.removeAttribute('aria-labelledby');
+ const first=()=>md.querySelector('button:not([disabled]),input');
+ if(same){const f=act&&(md.querySelector(`[data-act="${act}"]:not([disabled])`)||first());if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
+ const f=first();if(f)f.focus()}
+function close(){const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
+ const r=RET;RET=null;if(r&&r.el.isConnected&&!r.el.disabled)r.el.focus({preventScroll:true});else if(r&&r.acts)ACTF=r.act||''}
 function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
  if(s.t==='p'){cur=S&&o>=0?(S.h[i]?S.h[i]+1:mono(o,s.g)?1:0):-1;
   const L=[['Rent','الإيجار',s.rents[0]],['Rent with colour set','مع المجموعة كاملة',s.rents[0]*2],['With 1 house','منزل واحد',s.rents[1]],['With 2 houses','منزلان',s.rents[2]],['With 3 houses','٣ منازل',s.rents[3]],['With 4 houses','٤ منازل',s.rents[4]],['With hotel','فندق',s.rents[5]]];
@@ -96,7 +120,15 @@ function showSpace(i){const s=D.sp[i];
  open(`<h3>${s.en}<span class="ar">${s.ar}</span></h3><p>${T(info[0],info[1])}</p><div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`)}
 // who manages from this device, and may they act right now? (used by My properties and by owned deeds)
 function mgrCtx(){const here=k=>!S.pl[k].cpu&&!S.pl[k].out&&NET.mine(k),cur=here(S.cur),pid=cur?S.cur:Math.max(0,S.pl.findIndex((q,k)=>here(k)));const ok=cur&&pid===S.cur&&['roll','end','debt','buy'].includes(S.ph);return {cur,pid,p:S.pl[pid],ok}}
-function mgrBtns(i,pid,p,ok){const s=D.sp[i];let b='';if(s.t==='p'){b+=`<button data-act="b${i}" ${ok&&canBuild(pid,i)?'':'disabled'}>${T('+ '+(S.h[i]===4?'Hotel':'House'),'+ '+(S.h[i]===4?'فندق':'منزل'))}</button><button data-act="s${i}" ${ok&&canSell(pid,i)?'':'disabled'}>${T('Sell','بيع')}</button>`}b+=S.m[i]?`<button data-act="u${i}" ${ok&&p.cash>=lift(i)?'':'disabled'}>${T('Lift '+sr(lift(i)),'فكّ '+sa(lift(i)))}</button>`:`<button data-act="m${i}" ${ok&&canMort(pid,i)?'':'disabled'}>${T('Mortgage +'+sr(s.price/2),'رهن +'+sa(s.price/2))}</button>`;return b}
+// why a build / sell / mortgage / lift button is disabled (mirrors canBuild, canSell, canMort in 10_core.js)
+function mgrWhy(k,pid,i,ok){const s=D.sp[i],g=s.t==='p'?grp(s.g):[],p=S.pl[pid];
+ if(!ok)return pid===S.cur?['Finish the current step first','أنهِ الخطوة الحالية أولًا']:['Only on your turn','في دورك فقط'];
+ if(k==='b'){if(S.h[i]>=5)return ['Already has a hotel','عليها فندق بالفعل'];if(!mono(pid,s.g))return ['Need the full set','تحتاج المجموعة كاملة'];if(g.some(j=>S.m[j]))return ['Lift the mortgages in this set first','فكّ رهن أراضي المجموعة أولًا'];
+  if(S.h[i]===4&&g.some(j=>S.h[j]<4))return ['Need 4 houses on every site first','تحتاج ٤ منازل على كل أراضي المجموعة أولًا'];if(S.h[i]===4?S.bt<1:S.bh<1)return S.h[i]===4?['Bank is out of hotels','نفدت فنادق البنك']:['Bank is out of houses','نفدت منازل البنك'];return need(s.house-p.cash)}
+ if(k==='s')return S.h[i]?['Sell the hotels in this set first','بِع فنادق المجموعة أولًا']:['No buildings to sell','لا مبانٍ للبيع'];
+ if(k==='m')return ['Sell the buildings in this set first','بِع مباني المجموعة أولًا'];return need(lift(i)-p.cash)}
+function mgrBtns(i,pid,p,ok){const s=D.sp[i],w=k=>mgrWhy(k,pid,i,ok);let b='';if(s.t==='p'){const cb=ok&&canBuild(pid,i),cs=ok&&canSell(pid,i);b+=btn('b'+i,'+ '+(S.h[i]===4?'Hotel':'House'),'+ '+(S.h[i]===4?'فندق':'منزل'),'',!cb,!cb&&w('b'))+btn('s'+i,'Sell','بيع','',!cs,!cs&&w('s'))}
+ const cm=S.m[i]?ok&&p.cash>=lift(i):ok&&canMort(pid,i);b+=S.m[i]?btn('u'+i,'Lift '+sr(lift(i)),'فكّ '+sa(lift(i)),'',!cm,!cm&&w('u')):btn('m'+i,'Mortgage +'+sr(s.price/2),'رهن +'+sa(s.price/2),'',!cm,!cm&&w('m'));return b}
 function showManage(){if(!S)return;
  // show the player at this device: the current player if it's their turn, else the first human seat this device controls
  const {cur,pid,p,ok}=mgrCtx(),mine=p.cpu?[]:S.own.map((o,i)=>o===pid?i:-1).filter(i=>i>=0);
@@ -111,6 +143,7 @@ let setup,limit;
 // presets: built-in ones plus your own (saved in this browser). Seats: cpu=false is a person (pass-and-play locally, a friend seat online; seat 0 is always you online).
 const H=n=>Array(n).fill({cpu:false}),C=(n,lvl)=>Array(n).fill({cpu:true,lvl});
 const PRESETS=[
+ {en:'You vs 1 normal computer',ar:'أنت ضد كمبيوتر عادي',seats:[...H(1),...C(1,'normal')],limit:0},
  {en:'You vs hard computer',ar:'أنت ضد كمبيوتر صعب',seats:[...H(1),...C(1,'hard')],limit:0},
  {en:'Hard mode · 3 hard computers',ar:'الوضع الصعب · ٣ كمبيوتر صعب',seats:[...H(1),...C(3,'hard')],limit:0,hr:{cash:1000,auc:false}},
  {en:'Full table · computers',ar:'طاولة كاملة · كمبيوتر',seats:[...H(1),...C(MAXP-1,'normal')],limit:0},
@@ -119,16 +152,16 @@ const PRESETS=[
 function myPresets(){try{const L=JSON.parse(localStorage.getItem('spg-presets')||'[]');return Array.isArray(L)?L.filter(p=>p&&typeof p.name==='string'&&Array.isArray(p.seats)&&p.seats.length>=2&&p.seats.length<=MAXP):[]}catch(e){return[]}}
 const allPresets=()=>[...PRESETS,...myPresets()];
 const preName=p=>p.name!=null?esc(p.name):T(p.en,p.ar);
-let QMODE=1;  // home quick start: 0 this device, 1 online room
+let QMODE=0;  // home quick start: 0 this device, 1 online room
 // fill a create-game screen (o: 0 local, 1 online) from a preset; no preset = defaults (2 players, classic, standard rules, shuffle on)
 function freshSetup(o,p){const n=[0,0];
  const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
-  return {n:o&&k===0?myName()||c.n||'Host':c.n||(cpu?'Computer'+(i>1?' '+i:''):o?'Friend'+(i>2?' '+(i-1):''):'Player '+(k+1)),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
+  return {n:o&&k===0?myName()||c.n||'Host':c.n||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
  if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
-const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="Delete preset">×</button>`:''}`).join('')}</div>`;
-const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="Preset name"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
-function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="Name"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
+const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
+const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="${tl('Preset name','اسم الإعداد')}"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
+function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
  <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
@@ -136,9 +169,9 @@ function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(se
  ${preSaveRow()}<div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
- <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[1,'Online room','غرفة أونلاين'],[0,'This device','هذا الجهاز']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
+ <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
  <div class="mb">${allPresets().map((p,i)=>`<button data-act="quick${i}">${preName(p)}</button>`).join('')}</div>`,'home')}
-const readNames=()=>setup.forEach((c,k)=>{const el=$('pn'+k);if(el)c.n=el.value.trim()||'Player '+(k+1)});
+const readNames=()=>setup.forEach((c,k)=>{const el=$('pn'+k);if(el)c.n=el.value.trim()||tl('Player '+(k+1),'لاعب '+a(k+1))});
 const RULES=[['Goal','الهدف','Be the last player not bankrupt. With a round limit, the richest player (cash + property value) wins when it runs out.','كن آخر لاعب لم يُفلس. مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات) عند انتهائها.'],
  ['Your turn','دورك','Roll and move clockwise. Doubles roll again; three doubles in a row send you to Jail. Pass GO: collect SR 200.','ارمِ وتحرّك باتجاه عقارب الساعة. الرقمان المتشابهان يعطيانك رمية أخرى، وثلاث مرات متتالية تعني السجن. المرور على انطلق: ٢٠٠ ريال.'],
  ['Buying & auctions','الشراء والمزاد','Land on an unowned place to buy it at its price. Skip it and it goes to auction for everyone, you included.','قف على مكان غير مملوك لتشتريه بسعره. إن تركته يُطرح في مزاد للجميع بمن فيهم أنت.'],
@@ -178,7 +211,8 @@ document.addEventListener('click',e=>{
  const c=e.target.closest('.cell');if(c&&!e.target.closest('button')){showSpace(+c.dataset.i);return}
  SFX.unlock();const b=e.target.closest('[data-act],[data-lang]');if(!b)return;
  if(b.dataset.lang){lang=b.dataset.lang;try{localStorage.setItem('spg-lang',lang)}catch(_){}render();return}
- let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur);
+  let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
+ const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
  if(x==='close'){close();return render()}
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
@@ -190,7 +224,8 @@ document.addEventListener('click',e=>{
  if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(/^tk\d+$/.test(x)){readNames();const k=+x.slice(2);TKPICK=TKPICK===k?-1:k;return showSetup()}
  if(/^tp\d+$/.test(x)&&TKPICK>=0){readNames();pickTok(setup,+x.slice(2));return showSetup()}
- if(x==='newgame'){freshSetup(0);return showSetup()}
+ if(x==='newgame'){if(live)return askRepl();freshSetup(0);return showSetup()}
+ if(x==='tipsok'){TIPS=true;try{localStorage.setItem('spg-tips','1')}catch(_){}return render()}
  let pm;const onl=()=>$('ov').dataset.k==='online',reshow=()=>onl()?showOnline():showSetup();
  if(pm=x.match(/^pre(\d+)$/)){const p=allPresets()[+pm[1]];if(p)freshSetup(+onl(),p);return reshow()}
  if(pm=x.match(/^predel(\d+)$/)){onl()?netReadCfg():readNames();const L=myPresets(),i=+pm[1]-PRESETS.length;if(i>=0){L.splice(i,1);try{localStorage.setItem('spg-presets',JSON.stringify(L))}catch(_){}}return reshow()}
@@ -198,10 +233,10 @@ document.addEventListener('click',e=>{
   const L=myPresets().filter(p=>p.name!==nm2);L.push({name:nm2,seats:(o?NETX.cfg:setup).map(c=>({n:c.n,cpu:!!c.cpu,lvl:c.lvl,t:c.t})),limit:o?NETX.lim:limit,hr:{...HR},shuf:SHUF});
   try{localStorage.setItem('spg-presets',JSON.stringify(L.slice(-20)))}catch(_){}return reshow()}
  if(/^qmode[01]$/.test(x)){QMODE=+x[5];return showHome()}
- if(pm=x.match(/^quick(\d+)$/)){const p=allPresets()[+pm[1]];if(!p)return;if(NET.on&&S&&S.code)return showLobby();
+ if(pm=x.match(/^quick(\d+)$/)){const p=allPresets()[+pm[1]];if(!p)return;if(NET.on&&S&&S.code)return showLobby();if(live)return askRepl();
   freshSetup(QMODE,p);x=QMODE?'netcreate':'start'}  // one tap: create the room / start the game with this preset
  if(x==='rules')return showRules();
- if(x==='addp'){readNames();setup.push({n:'Computer '+setup.length,cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
+ if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
@@ -224,8 +259,16 @@ document.addEventListener('click',e=>{
   if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
   go();return ok_==='manage'?showManage():showSpace(i)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ov').classList.contains('show')&&$('ov').dataset.k!=='card'&&$('ov').dataset.k!=='setup'&&$('ov').dataset.k!=='trade')close();
- if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('cell')){e.preventDefault();showSpace(+e.target.dataset.i)}});
+document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&$('ov').dataset.k!=='card'&&$('ov').dataset.k!=='setup'&&$('ov').dataset.k!=='trade')close();
+ if(e.key==='Tab'&&ov){const f=[...$('mod').querySelectorAll('button:not([disabled]),input,select,textarea,a[href]')],i=f.indexOf(document.activeElement); // keep Tab inside the dialog
+  if(f.length&&(e.shiftKey?i<=0:i<0||i===f.length-1)){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}return}
+ const c=e.target.classList&&e.target.classList.contains('cell')?e.target:null;
+ if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();showSpace(+c.dataset.i);return}
+ if(c&&e.key.startsWith('Arrow')){e.preventDefault();const [r,q]=pos(+c.dataset.i),d={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]; // board squares: one tab stop, arrows move along the edges
+  const j=D.sp.findIndex((_,j)=>{const t=pos(j);return t[0]===r+d[0]&&t[1]===q+d[1]});if(j>=0){c.tabIndex=-1;$('c'+j).tabIndex=0;$('c'+j).focus()}return}
+ if(ov||e.ctrlKey||e.metaKey||e.altKey||e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+ const ctl=e.target.closest&&e.target.closest('button,a,summary,.cell'),hit=s=>{const b=$('acts').querySelector(s);if(b){e.preventDefault();b.click()}};
+ if(e.code==='KeyR'||e.key==='r'||e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
 EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();else if(k&&/^deed\d+$/.test(k))showSpace(+k.slice(4))}); // keep an open My properties dialog in step with the turn (buttons enable when your turn comes)
 // full-screen button: hide where the browser (or an embedding frame) doesn't allow it
 {const f=$('fsb');if(f&&!document.fullscreenEnabled)f.hidden=true;document.addEventListener('fullscreenchange',()=>{if(f)f.setAttribute('aria-pressed',!!document.fullscreenElement)})}
