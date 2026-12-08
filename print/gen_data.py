@@ -21,7 +21,7 @@ for i in range(40):
         sp.append(dict(t="ut", en=en, ar=ar, price=150, icon=f'<svg viewBox="0 0 24 24">{ICON[ic]}</svg>'))
     elif kind == "ch": sp.append(dict(t="ch", en="Chance", ar="الحظ", icon=f'<svg viewBox="0 0 24 24" style="color:#f08a24">{QMARK}</svg>'))
     elif kind == "cc": sp.append(dict(t="cc", en="Community Fund", ar="صندوق المجتمع", icon=f'<svg viewBox="0 0 24 24" style="color:#1f8a8a">{CHEST}</svg>'))
-    elif kind == "tax": sp.append(dict(t="tax", en="Income Tax", ar="ضريبة الدخل", amt=200))
+    elif kind == "tax": sp.append(dict(t="tax", en="Zakat", ar="الزكاة", amt=200))
     elif kind == "lux": sp.append(dict(t="tax", en="Municipal Fees", ar="رسوم البلدية", amt=100))
     elif kind == "GO": sp.append(dict(t="go", en="GO", ar="انطلق"))
     elif kind == "JAIL": sp.append(dict(t="jail", en="Jail", ar="السجن"))

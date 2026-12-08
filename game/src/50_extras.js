@@ -30,11 +30,9 @@ main.table{position:relative}
 .bzw{width:min(100%,780px);display:flex;justify-content:center}
 main.table.zm .bzw{overflow:auto;-webkit-overflow-scrolling:touch;max-height:78vh;display:block;border-radius:6px;overscroll-behavior:contain}
 main.table.zm .board{width:220%;max-width:none}
-.zbtn{position:absolute;right:max(10px,2vw);bottom:10px;z-index:5;width:52px;height:52px;border-radius:50%;padding:0;display:none;place-items:center;background:var(--gold);color:#1b1404;box-shadow:0 6px 16px rgba(0,0,0,.35);font-size:11px;line-height:1.1}
-.zbtn svg{width:22px;height:22px;display:block;margin:0 auto}.zbtn[aria-pressed=true]{background:#fff;color:#0d5a48}
-.zbtn .ar,.zbtn .en{display:block!important;font-size:9px}
-body.l-en .zbtn .ar,body.l-ar .zbtn .en{display:none!important}
-@media (max-width:760px){.zbtn{display:grid}}
+.zbtn{flex:none;margin-inline-start:auto;display:none;align-items:center;gap:6px;min-height:44px;padding:4px 14px;border-radius:999px;background:var(--gold);color:#1b1404;box-shadow:0 4px 12px rgba(0,0,0,.3);font-size:13px}
+.zbtn svg{width:20px;height:20px;display:block}.zbtn[aria-pressed=true]{background:#fff;color:#0d5a48}
+@media (max-width:760px){.zbtn{display:flex}}
 `;document.head.appendChild(st)}
 
 // ---- summary ----
@@ -46,15 +44,15 @@ function chartSVG(){
  let g='';
  for(let k=0;k<=4;k++){const v=mx*k/4,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="currentColor" stroke-opacity=".12"/><text x="${L-4}" y="${yy+3}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${Math.round(v/100)/10}k</text>`}
  const step=Math.max(1,Math.ceil((n-1)/6));
- for(let i=0;i<n;i+=step)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${i===0?'0':i}</text>`;
- g+=`<text x="${(L+W-R)/2}" y="${H}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".55">round · الجولة</text>`;
+ for(let i=0;i<n;i+=step)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${lang==='ar'?a(i):i}</text>`;
+ g+=`<text x="${(L+W-R)/2}" y="${H}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".55">${tl('Round','الجولة')}</text>`;
  const ends=[];
  S.pl.forEach((p,k)=>{const pts=hist.map((r,i)=>`${x(i).toFixed(1)},${y(r[k]||0).toFixed(1)}`).join(' ');
   g+=`<polyline points="${pts}" fill="none" stroke="${p.col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   ends.push({k,y:y(hist[n-1][k]||0)})});
  ends.sort((p,q)=>p.y-q.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<12)ends[i].y=ends[i-1].y+12;for(let i=ends.length-1;i>=0;i--)ends[i].y=Math.min(ends[i].y,i<ends.length-1?ends[i+1].y-12:H-B);
  ends.forEach(e=>{const p=S.pl[e.k],nmx=String(p.n).slice(0,11);g+=`<circle cx="${x(n-1)}" cy="${y(hist[n-1][e.k]||0)}" r="3" fill="${p.col}"/><text x="${x(n-1)+6}" y="${Math.min(H-B,e.y)+3}" font-size="12" font-weight="700" fill="${p.col}">${esc(nmx)}</text>`});
- return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth by round">${g}</svg>`}
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tl('Net worth by round','الثروة عبر الجولات')}">${g}</svg>`}
 function showSummary(win,quiet){
  if(ANIM.on)return setTimeout(()=>showSummary(win,quiet),150); // open after the last move/money/bankrupt animation
  if(!quiet){SFX.play('win');confetti()}
@@ -64,8 +62,8 @@ function showSummary(win,quiet){
  const tb=rows.map((r,i)=>`<tr class="${r.p.out?'out':''}"><td class="sm-rk">${i+1}</td><td><span class="who2">${tokHTML(r.p)}${nm(r.p)}</span></td>
   <td class="n">${r.p.out?T('Bankrupt','مفلس'):M(Math.round(r.w))}</td><td class="n">${M(Math.round(r.p.cash))}</td><td class="n">${r.props}</td><td class="n">${r.hs} / ${r.ht}</td></tr>`).join('');
  const aw=AWARDS.map(([key,en,ar])=>{let best=-1,bv=0;(S.stat||[]).forEach((s,k)=>{const v=(s&&s[key])||0;if(v>bv){bv=v;best=k}});
-  if(best<0)return '';const p=S.pl[best],val=(key==='rentIn'||key==='rentOut')?' · '+sr(bv):' · '+bv;
-  return `<div class="chip2" style="--c:${p.col}"><span class="aw">${T(en,ar)}</span><b>${nm(p)}</b><span class="meta">${esc(val.slice(3))}</span></div>`}).join('');
+  if(best<0)return '';const p=S.pl[best],val=key==='rentIn'||key==='rentOut'?M(bv):T(bv,a(bv));
+  return `<div class="chip2" style="--c:${p.col}"><span class="aw">${T(en,ar)}</span><b>${nm(p)}</b><span class="meta">${val}</span></div>`}).join('');
  open(`<div class="sm-ban"><span class="trophy" aria-hidden="true">🏆</span>${tokHTML(win)}<div><h3>${T(nm(win)+' wins!','فاز '+nm(win)+'!')}</h3>
   <p>${T(`After ${S.round} round${S.round>1?'s':''} · net worth ${sr(Math.round(worth(win)))}`,`بعد ${a(S.round)} جولة · صافي الثروة ${sa(Math.round(worth(win)))}`)}</p></div></div>
   <div class="sm-grid"><div class="sm-l"><div class="sm-box"><h4>${T('Final standings','الترتيب النهائي')}</h4><table class="sm-t"><thead><tr><th>#</th><th>${T('Player','اللاعب')}</th><th class="n">${T('Net worth','الثروة')}</th><th class="n">${T('Cash','النقد')}</th><th class="n">${T('Lands','عقارات')}</th><th class="n">${T('Houses / hotels','منازل / فنادق')}</th></tr></thead><tbody>${tb}</tbody></table></div>
@@ -94,14 +92,14 @@ function showSaves(){
   const bt=svConfirm===s.key?`<button class="warn" data-act="xsdelok:${esc(s.key)}">${T('Delete','حذف')}</button><button class="alt" data-act="xsdelno">${T('Keep','إبقاء')}</button>`
    :`<button data-act="xsload:${esc(s.key)}" ${act?'disabled':''}>${act?T('Playing','قيد اللعب'):T('Load','تحميل')}</button><button class="alt" data-act="xsdel:${esc(s.key)}">${T('Delete','حذف')}</button>`;
   return `<div class="sv-row"><div><b>${esc(s.name)}</b><small>${esc(s.players||'')} · ${T('round '+(+s.round||1),'الجولة '+a(+s.round||1))} · ${esc(fmtDate(s.updated))}</small>${svConfirm===s.key?`<small><b>${T('Delete this saved game?','حذف هذه اللعبة المحفوظة؟')}</b></small>`:''}</div><div class="bt">${bt}</div></div>`}).join('');
- const def='Game · '+fmtDate(Date.now());
+ const def=tl('Game · ','لعبة، ')+fmtDate(Date.now());
  open(`<h3>${T('Saved games','الألعاب المحفوظة')}</h3>
   <div class="sv-cur">${T('Now playing','اللعبة الحالية')}: <b>${curName}</b>${S?` · ${T('round '+S.round,'الجولة '+a(S.round))}`:''}${SAVE_KEY!=='spg-state'?` <button class="tgl" style="min-height:34px;margin-inline-start:6px" data-act="xsauto">${T('Back to autosave','العودة للحفظ التلقائي')}</button>`:''}</div>
   ${rows||`<p class="meta">${T('No saved games yet.','لا توجد ألعاب محفوظة بعد.')}</p>`}
-  ${S&&!S.over?`<div class="sv-new"><input id="svname" maxlength="30" value="${esc(def)}" aria-label="Save name"><button data-act="xssave" ${list.length>=MAXSLOT?'disabled':''}>${T('Save','حفظ')}</button></div>
+  ${S&&!S.over?`<div class="sv-new"><input id="svname" maxlength="30" value="${esc(def)}" aria-label="${tl('Save name','اسم الحفظ')}"><button data-act="xssave" ${list.length>=MAXSLOT?'disabled':''}>${T('Save','حفظ')}</button></div>
   <p class="meta">${list.length>=MAXSLOT?T('All 6 slots are full — delete one first.','جميع الخانات الست ممتلئة — احذف واحدة أولًا.'):T('Saves a copy you can come back to. Up to 6 slots.','يحفظ نسخة يمكنك العودة إليها. حتى ٦ خانات.')}</p>`:''}
   <div class="mb"><button class="alt" data-act="close">${T('Close','إغلاق')}</button></div>`,'saves')}
-function slotSave(){const list=slots();if(list.length>=MAXSLOT||!S)return;const el=$('svname'),name=((el&&el.value)||'').trim()||'Game';
+function slotSave(){const list=slots();if(list.length>=MAXSLOT||!S)return;const el=$('svname'),name=((el&&el.value)||'').trim()||tl('Game','لعبة');
  const key='spg-slot-'+Date.now().toString(36);
  try{localStorage.setItem(key,JSON.stringify(S))}catch(e){return}
  list.unshift({key,name,players:S.pl.map(p=>p.n).join(', '),round:S.round,updated:Date.now()});setSlots(list);setActive(key);showSaves()}
@@ -126,7 +124,7 @@ EXT_ACTS.push((x)=>{
  return false});
 
 // ---- phone board zoom ----
-let zoomOn=false;try{zoomOn=localStorage.getItem('spg-zoom')==='1'}catch(e){}
+let zoomOn=false,zLast='';try{zoomOn=localStorage.getItem('spg-zoom')==='1'}catch(e){}
 function applyZoom(){const t=document.querySelector('main.table'),b=$('zbtn');if(!t)return;t.classList.toggle('zm',zoomOn);
  if(b){b.setAttribute('aria-pressed',zoomOn);b.title=zoomOn?'Zoom out · تصغير':'Zoom in · تكبير'}if(zoomOn)followToken(false)}
 function followToken(smooth){if(!zoomOn)return;const w=document.querySelector('.bzw'),c=document.querySelector('#board .cell.here');if(!w||!c)return;
@@ -136,7 +134,8 @@ function followToken(smooth){if(!zoomOn)return;const w=document.querySelector('.
  const w=document.createElement('div');w.className='bzw';bd.parentNode.insertBefore(w,bd);w.appendChild(bd);
  const zb=document.createElement('button');zb.id='zbtn';zb.className='zbtn';zb.dataset.act='xzoom';
  zb.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"/></svg>${T('Zoom','تكبير')}`;
- t.appendChild(zb);
+ (document.querySelector('.bstrip')||t).appendChild(zb);
  const row=document.querySelector('.row2');if(row){const sb=document.createElement('button');sb.dataset.act='xsaves';sb.innerHTML=`${T('Saved games','الألعاب المحفوظة')}`;row.appendChild(sb)}
  applyZoom()})();
-EXT_RENDER.push(()=>{slotTouch();const sb=document.querySelector('.row2 [data-act=xsaves]');if(sb){sb.disabled=!!NET.on;sb.title=NET.on?'Not available in online rooms':''}followToken(true)});
+EXT_RENDER.push(()=>{slotTouch();const sb=document.querySelector('.row2 [data-act=xsaves]');if(sb){sb.disabled=!!NET.on;sb.title=NET.on?tlb('Not available in online rooms','غير متاح في الغرف الأونلاين'):''}
+ const h=document.querySelector('#board .cell.here'),hk=h?h.id:'';if(hk!==zLast){zLast=hk;followToken(true)}}); // recentre only when the token moves, so a panned board stays put

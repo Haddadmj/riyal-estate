@@ -136,7 +136,7 @@ def cell_inner(kind, data):
     if kind == "cc":
         return f'{nm_cell("Community Fund","صندوق المجتمع")}<svg class="bi big cc" viewBox="0 0 24 24">{CHEST}</svg>'
     if kind == "tax":
-        return f'{nm_cell("Income Tax","ضريبة الدخل")}<div class="bdia">◆</div><div class="bp">{T("Pay SR 200","ادفع ٢٠٠ ريال")}</div>'
+        return f'{nm_cell("Zakat","الزكاة")}<div class="bdia">◆</div><div class="bp">{T("Pay SR 200","ادفع ٢٠٠ ريال")}</div>'
     if kind == "lux":
         return f'{nm_cell("Municipal Fees","رسوم البلدية")}<div class="bdia">◆</div><div class="bp">{T("Pay SR 100","ادفع ١٠٠ ريال")}</div>'
 
@@ -212,7 +212,7 @@ CHANCE = [
  ("Caught by a speed camera! Pay SR 15.","رصدك ساهر! ادفع ١٥ ريال."),
  ("Take a ride on the Riyadh Metro. If you pass GO, collect SR 200.","اركب مترو الرياض. إذا مررت على انطلق اجمع ٢٠٠ ريال."),
  ("You treat everyone to kabsa. Pay each player SR 50.","عزمت الجميع على كبسة. ادفع ٥٠ ريال لكل لاعب."),
- ("Your building loan matures. Collect SR 150.","استحقّ قرض البناء. اجمع ١٥٠ ريال."),
+ ("Your Sukuk investment matures. Collect SR 150.","استحقّت صكوكك الاستثمارية. اجمع ١٥٠ ريال."),
 ]
 COMMUNITY = [
  ("Advance to GO. Collect SR 200.","تقدّم إلى انطلق واجمع ٢٠٠ ريال."),
@@ -322,8 +322,8 @@ FULL_RULES = [
   "On Chance or Community Fund, take the top card, do what it says and put it at the bottom. Keep a Get Out of Jail Free card until you use it. “Nearest station”: pay double rent. “Nearest utility”: roll and pay 10× the dice.",
   "عند الحظ أو صندوق المجتمع اسحب البطاقة العليا ونفّذها ثم ضعها في الأسفل. احتفظ ببطاقة الخروج المجاني من السجن حتى تستخدمها. «أقرب محطة»: ادفع ضعف الإيجار. «أقرب مرفق»: ارمِ النرد وادفع ١٠ أضعافه."),
  ("Taxes & Rest Stop","الضرائب والاستراحة",
-  "Income Tax: pay SR 200. Municipal Fees: pay SR 100. Both go to the Bank. Rest Stop is a free space: nothing happens.",
-  "ضريبة الدخل: ادفع ٢٠٠ ريال. الرسوم البلدية: ادفع ١٠٠ ريال. وتذهب للبنك. الاستراحة مربع مجاني لا يحدث فيه شيء."),
+  "Zakat: pay SR 200. Municipal Fees: pay SR 100. Both go to the Bank. Rest Stop is a free space: nothing happens.",
+  "الزكاة: ادفع ٢٠٠ ريال. الرسوم البلدية: ادفع ١٠٠ ريال. وتذهب للبنك. الاستراحة مربع مجاني لا يحدث فيه شيء."),
  ("Jail","السجن",
   "You go to Jail from Go to Jail, a card, or three doubles. Landing there by a normal roll is Just Visiting. In Jail, before rolling: pay SR 50 or use a free card. Or roll: doubles free you and you move by that roll (no extra roll). After a third miss, pay SR 50 and move. You still collect rent and may trade.",
   "تذهب إلى السجن من مربع اذهب إلى السجن أو ببطاقة أو بثلاث رميات متشابهة. الوقوف عليه برمية عادية زيارة فقط. في السجن وقبل الرمي: ادفع ٥٠ ريال أو استخدم بطاقة الخروج. أو ارمِ: الرقمان المتشابهان يخرجانك وتتحرك بهما (دون رمية إضافية). بعد المحاولة الثالثة الفاشلة ادفع ٥٠ وتحرّك. تبقى تحصّل الإيجار ويمكنك التبادل."),
