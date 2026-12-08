@@ -1,6 +1,6 @@
 // ---------- online rooms: db doc rooms/<CODE> carries the game, named room spg-<code> carries presence ----------
 const NETX={db:null,room:null,rm:null,code:null,unsubs:[],peers:[],wBusy:false,wPend:false,qAcc:null,lastHostSeen:0,ready:false,
- claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[]};
+ claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[],sseq:0,gen:0,fb:false,gone:{}};
 const CAP=async n=>{try{return window.claude&&typeof window.claude.use==='function'?await window.claude.use(n):null}catch(e){return null}};
 (()=>{const m0=NET.mine,r0=NET.runsCpu;  // no moves while a room is still in its lobby
  NET.mine=function(pid){if(this.on&&S&&S.lobby)return false;return m0.call(this,pid)};
@@ -25,35 +25,49 @@ function validS(s){try{
  if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
  if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
  return true}catch(e){return false}}
-function validQ(q){const o={dice:false,path:[],tx:[]};if(!q||typeof q!=='object')return o;o.dice=!!q.dice;
+function validQ(q){const o={dice:false,path:[],tx:[],ds:[],fb:false};if(!q||typeof q!=='object')return o;o.dice=!!q.dice;
  if(Array.isArray(q.path))o.path=q.path.slice(0,40).filter(x=>Array.isArray(x)&&Number.isInteger(x[0])&&Number.isInteger(x[1])&&x[1]>=0&&x[1]<40&&['f','b','t'].includes(x[2]));
- if(Array.isArray(q.tx))o.tx=q.tx.slice(0,20).filter(x=>Array.isArray(x)&&Number.isFinite(x[2]));return o}
+ if(Array.isArray(q.tx))o.tx=q.tx.slice(0,20).filter(x=>Array.isArray(x)&&Number.isFinite(x[2]));
+ o.ds=Array.isArray(q.ds)?q.ds.slice(0,20).filter(Number.isInteger):[];o.fb=!!q.fb;return o}
 // ---- writing: one write at a time to rooms/<CODE>, coalesced; animation queues merged meanwhile ----
+const netQ=q=>{const a0=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};a0.dice=a0.dice||q.dice;a0.path=a0.path.concat(q.path||[]);a0.tx=a0.tx.concat(q.tx||[]);
+ for(const x of q.ds||[])if(!a0.ds.includes(x))a0.ds.push(x);if(q.fb)a0.fb=1;return NETX.qAcc=a0};
 NET.publish=function(q){if(!this.on||!NETX.db||!S||S.code!==NETX.code)return;
- const a0=NETX.qAcc||{dice:false,path:[],tx:[]};a0.dice=a0.dice||q.dice;a0.path=a0.path.concat(q.path||[]);a0.tx=a0.tx.concat(q.tx||[]);NETX.qAcc=a0;
+ if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;NETX.sseq=S.seq;   // after undo/rematch the state's seq can be behind the room's: the server refuses an old seq
+ const a0=netQ(q);
+ if(q.dice){if(Number.isInteger(S.dseq)){if(!a0.ds.includes(S.dseq))a0.ds.push(S.dseq)}else if(NETX.fb)a0.fb=1}   // server rolls used since the last write (writes coalesce), or "rolled locally, server unreachable"
  NETX.wPend=true;netWrite()};
 async function netWrite(){if(NETX.wBusy)return;NETX.wBusy=true;
- try{while(NETX.wPend&&NET.on&&NETX.db){NETX.wPend=false;const q=NETX.qAcc||{dice:false,path:[],tx:[]};NETX.qAcc=null;
-  const body={v:1,code:NETX.code,seq:S.seq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};
-  try{await NETX.db.doc('rooms/'+NETX.code).set(body)}catch(e){if(e&&e.code==='unavailable'){await sleep(400+Math.random()*400);NETX.wPend=true}else{NETX.err=(e&&e.code)||'error';console.warn('room write failed',e)}}
+ try{while(NETX.wPend&&NET.on&&NETX.db){NETX.wPend=false;const q=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};NETX.qAcc=null;
+  const body={v:1,code:NETX.code,seq:S.seq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};   // the VPS server replaces "from" with the sender's device
+  try{await NETX.db.doc('rooms/'+NETX.code).set(body);NETX.err=''}catch(e){const c=(e&&e.code)||'error';
+   if(['unavailable','timeout','rate-limited'].includes(c)){await sleep(c==='rate-limited'?3000:400+Math.random()*400);NETX.wPend=true;const n=NETX.qAcc;NETX.qAcc=null;netQ(q);if(n)netQ(n)}   // keep the unsent animations and dice list, older first
+   else if(c==='stale'){NETX.wPend=false;NETX.qAcc=null;   // another device's move got there first: take the room's state instead of diverging
+    try{const s2=await NETX.db.doc('rooms/'+NETX.code).get();if(s2.exists)netApply(s2.data(),true)}catch(e2){}}
+   else{NETX.err=c;console.warn('room write failed',e)}}
   await sleep(250)}}finally{NETX.wBusy=false}}
 // ---- server dice (VPS shim: room.roll/rollAt): the acting device rolls on the server; everyone else checks S.dice against the server's log ----
-NET.dice=function(){const r=NETX.rm;if(!this.on||!r||typeof r.roll!=='function')return null;
- return Promise.race([r.roll(),sleep(4000).then(()=>Promise.reject({code:'timeout'}))])};
-async function netCheckDice(sq,d,who){let bad=!Number.isInteger(sq)||sq<=NETX.dseq;   // missing (local roll) or replayed seq
+NET.dice=function(){const r=NETX.rm;NETX.fb=!r;if(!this.on||!r||typeof r.roll!=='function')return null;
+ return Promise.race([r.roll(S.seq),sleep(4000).then(()=>Promise.reject({code:'timeout'}))]).then(x=>{NETX.dseq=Math.max(NETX.dseq,x.seq);return x},e=>{NETX.fb=true;throw e})};
+// sq = server roll number in the state, q.ds = server rolls the sender used since its last write, cont = no reconnect since the last update (nothing missed)
+async function netCheckDice(sq,d,who,q,cont){const note=(en,ar)=>{NETX.warn.unshift({en,ar});NETX.warn.length=Math.min(NETX.warn.length,5);render()};
+ if(!Number.isInteger(sq)&&q.fb)return note(`${who} rolled ${d[0]} + ${d[1]} on their device (server unreachable).`,`${who} رمى ${a(d[0])} + ${a(d[1])} على جهازه (الخادم غير متاح).`);
+ let bad=!Number.isInteger(sq)||sq<=NETX.dseq;   // missing (local roll) or replayed seq
+ if(!bad&&cont&&NETX.dseq>0)for(let x=NETX.dseq+1;x<sq&&x<NETX.dseq+50;x++)if(!q.ds.includes(x))bad=true;   // a server roll was skipped: rolled again until the dice suited
  if(!bad){NETX.dseq=sq;try{const r=await Promise.race([NETX.rm.rollAt(sq),sleep(5000).then(()=>null)]);bad=!!r&&!(r.d[0]===d[0]&&r.d[1]===d[1])}catch(e){bad=e&&e.code==='not-found'}}
- if(!bad)return;NETX.warn.unshift({en:`⚠ Dice not from server: ${who} rolled ${d[0]} + ${d[1]}.`,ar:`⚠ النرد ليس من الخادم: ${who} رمى ${a(d[0])} + ${a(d[1])}.`});NETX.warn.length=Math.min(NETX.warn.length,5);render()}
+ else if(Number.isInteger(sq))NETX.dseq=Math.max(NETX.dseq,sq);
+ if(bad)note(`⚠ Dice not from server: ${who} rolled ${d[0]} + ${d[1]}.`,`⚠ النرد ليس من الخادم: ${who} رمى ${a(d[0])} + ${a(d[1])}.`)}
 EXT_RENDER.push(()=>{const l=$('log');if(NET.on&&l&&NETX.warn.length)l.insertAdjacentHTML('afterbegin',NETX.warn.map(w=>`<p class="nerr"><span class="en">${w.en}</span><span class="ar">${w.ar}</span></p>`).join(''))});
 // ---- receiving ----
 function netApply(body,force){
  if(!body||body.code!==NETX.code||(body.from===DEV&&!force)||!validS(body.S))return;
- const inc=body.S,cur=S;
+ const inc=body.S,cur=S,g=NETX.rm&&NETX.rm.link?NETX.rm.link():0,cont=!!g&&g===NETX.gen;NETX.gen=g;NETX.sseq=Math.max(NETX.sseq,inc.seq);
  if(cur&&cur.code===NETX.code&&!force){
   if(inc.seq<cur.seq)return;
   if(inc.seq===cur.seq){const owner=cur.pl[actor()],prefer=(owner&&owner.dev===body.from)||body.from===cur.hostDev;
    if(!prefer||JSON.stringify(inc)===JSON.stringify(cur))return;console.warn('room: two updates with seq',inc.seq,'— keeping',body.from)}}
  const fresh=!cur||cur.code!==NETX.code||cur.pl.length!==inc.pl.length;
- if(!fresh&&!inc.lobby&&NETX.rm&&typeof NETX.rm.rollAt==='function'&&(validQ(body.q).dice||inc.dseq!==cur.dseq||inc.dice+''!==cur.dice+''))netCheckDice(inc.dseq,inc.dice.slice(),nm(inc.pl[inc.cur]));
+ if(!fresh&&!inc.lobby&&NETX.rm&&typeof NETX.rm.rollAt==='function'&&(validQ(body.q).dice||inc.dseq!==cur.dseq||inc.dice+''!==cur.dice+''))netCheckDice(inc.dseq,inc.dice.slice(),nm(inc.pl[inc.cur]),validQ(body.q),cont);
  NET.applying=true;
  try{S=inc;NET.host=S.hostDev===DEV;
   if(fresh)syncVis();else{UIQ=validQ(body.q);if(VIS.length!==S.pl.length)syncVis()}
@@ -69,18 +83,28 @@ function netClaims(snap){if(!NET.host||!S||S.code!==NETX.code)return;let ch=fals
  for(const c of snap.docChanges()){if(c.type==='removed')continue;const d=c.doc.data()||{},dev=c.doc.id,seat=d.seat;
   if(NETX.claimed[dev+':'+d.at])continue;NETX.claimed[dev+':'+d.at]=1;
   if(S.pl[seat]&&S.pl[seat].dev===dev&&('tok' in d||'col' in d)){if(setLook(seat,d.tok,d.col))ch=true;continue}
-  if(!Number.isInteger(seat)||!S.pl[seat]||S.pl[seat].cpu||S.pl.some(p=>p.dev===dev))continue;
+  if(!Number.isInteger(seat)||!S.pl[seat]||(S.pl[seat].cpu&&!S.pl[seat].tko)||S.pl.some(p=>p.dev===dev))continue;
   if(S.pl[seat].dev&&S.pl[seat].dev!==dev&&!away(S.pl[seat]))continue;   // first come wins; a seat whose device left can be taken back (new phone, home-screen app)
-  S.pl[seat].dev=dev;const nmv=clean(d.name).replace(/&[a-z#0-9]+;/gi,'').trim().slice(0,16);if(nmv)S.pl[seat].n=nmv;
+  S.pl[seat].dev=dev;if(S.pl[seat].tko){S.pl[seat].cpu=false;delete S.pl[seat].tko}const nmv=clean(d.name).replace(/&[a-z#0-9]+;/gi,'').trim().slice(0,16);if(nmv)S.pl[seat].n=nmv;
   say(`${nm(S.pl[seat])} joined the room.`,`${nm(S.pl[seat])} انضم إلى الغرفة.`);if(NETX.peers.length)netPresence();ch=true}
  if(ch){go();if($('ov').dataset.k==='online')showLobby()}}
 // ---- presence / host failover ----
-const here=dev=>dev===DEV||NETX.peers.some(x=>x.presence.spg.dev===dev),away=p=>!p.cpu&&!!p.dev&&!here(p.dev);  // seat whose device is not connected
+const here=dev=>dev===DEV||NETX.peers.some(x=>x.presence.spg.dev===dev),away=p=>(!p.cpu||!!p.tko)&&!!p.dev&&!here(p.dev);  // seat whose device is not connected
 function netPeersChanged(){const r=NETX.rm;NETX.peers=r?r.peers().filter(p=>p.presence&&p.presence.spg&&p.presence.spg.code===NETX.code):[];
- if(S&&S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();netPill()}
+ if(S&&S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();netTakeover();netPill()}
+// host: a human seat whose device has been away 60 s is played by the computer (p.cpu + p.tko) until the device is back.
+// Only while the host itself shows up in the peer list (its own link is up), so a host that lost the server doesn't take everyone over.
+function netTakeover(){if(!NET.on||!NET.host||!S||S.lobby||S.code!==NETX.code||!NETX.peers.some(x=>x.presence.spg.dev===DEV))return;
+ const now=Date.now();let ch=false;
+ for(const p of S.pl){if(!p.dev||p.dev===DEV||(p.cpu&&!p.tko))continue;
+  if(here(p.dev)||S.over){delete NETX.gone[p.dev];if(p.tko){p.cpu=false;delete p.tko;ch=true;if(!S.over)say(`${nm(p)} is back.`,`عاد ${nm(p)}.`)}continue}
+  const t=NETX.gone[p.dev]=NETX.gone[p.dev]||now;
+  if(!p.tko&&!p.out&&now-t>=60000){p.cpu=true;p.tko=1;ch=true;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`)}}
+ if(ch)go()}
 function netPresence(){if(!NETX.rm)return;const k=S?S.pl.findIndex(p=>p.dev===DEV):-1,v={code:NETX.code,dev:DEV,seat:k,host:NET.host},j=JSON.stringify(v);
  if(j===NETX.lastPres)return;NETX.lastPres=j;NETX.rm.presence({spg:v}).catch(()=>{NETX.lastPres=''})}
-setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code||NET.host||S.over)return;
+setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host)return netTakeover();if(S.over)return;
+ if(S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();   // host still here: no election
  if(Date.now()-NETX.lastHostSeen<20000)return;
  const here=new Set(NETX.peers.map(p=>p.presence.spg.dev));here.add(DEV);
  const cand=S.pl.find(p=>!p.cpu&&!p.out&&p.dev&&here.has(p.dev));
@@ -89,7 +113,7 @@ setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code||NET.host||S.over)
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
- NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.warn=[];NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
+ NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.sseq=0;NETX.gen=0;NETX.gone={};NETX.warn=[];NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
  SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
@@ -143,7 +167,8 @@ async function showOnline(){
  <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;
  const rows=S.pl.map((p,k)=>{let st,act='';
-  if(p.cpu)st=T('Computer','كمبيوتر');else if(p.dev===DEV)st=T('You','أنت');else if(p.dev&&!away(p))st=T('Connected','متصل');else if(p.dev){st=T('Away','غير متصل');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
+  if(p.tko){st=T('Away · computer playing','غير متصل · يلعب الكمبيوتر');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
+  else if(p.cpu)st=T('Computer','كمبيوتر');else if(p.dev===DEV)st=T('You','أنت');else if(p.dev&&!away(p))st=T('Connected','متصل');else if(p.dev){st=T('Away','غير متصل');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
   else{st=T('Open seat','مقعد شاغر');act=NET.host?`<button data-act="netcpu${k}">${T('Make computer','اجعله كمبيوتر')}</button>`:(S.pl.some(q=>q.dev===DEV)?'':`<button data-act="netclaim${k}">${T('Take seat','اجلس هنا')}</button>`)}
   const mine=S.lobby&&p.dev===DEV,chip=mine?`<button class="pc tkb" data-act="netlook" style="background:${p.col}" aria-expanded="${!!NETX.look}" title="Token and colour · القطعة واللون" aria-label="Change token and colour">${D.toks[p.tok]}</button>`:`<span class="pc" style="background:${p.col};width:30px;height:30px">${D.toks[p.tok]}</span>`;
   return `<div class="nseat">${chip}<div class="nsn"><b>${nm(p)}</b><span class="meta">${st}</span></div>${act}</div>${mine&&NETX.look?lookMenu(k):''}`}).join('');
@@ -157,7 +182,7 @@ function showLobby(){if(!S||!NET.on)return;
  ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button></div>`,'online')}
 EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');if(!ac||ac.innerHTML.trim()||ANIM.on)return;
  if(S.lobby){ac.innerHTML=`<span class="nwait">${T('Waiting for the host to start…','بانتظار المضيف ليبدأ…')}</span>`;return}
- const w=S.pl[actor()];if(w&&!NET.mine(actor()))ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+'…','بانتظار '+nm(w)+'…')}</span>`});
+ const w=S.pl[actor()];if(w&&!NET.mine(actor()))ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+(w.tko?' (computer playing)':'')+'…','بانتظار '+nm(w)+(w.tko?' (يلعب الكمبيوتر)':'')+'…')}</span>`});
 // block local "new game" while in a room (it would overwrite everyone's game)
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
