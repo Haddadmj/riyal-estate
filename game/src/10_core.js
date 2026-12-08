@@ -11,7 +11,7 @@ function rentOf(i,ctx={}){
 }
 function canBuild(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||S.h[i]>=5)return false;const g=grp(s.g);
  if(!mono(pid,s.g)||g.some(j=>S.m[j]))return false;if(rl().ev&&g.some(j=>S.h[j]<S.h[i]))return false; // build evenly: only on a site with the fewest houses in the set
- if(S.h[i]===4&&g.some(j=>S.h[j]<4))return false; // houses: any order; hotel: every site in the set needs 4 houses first
+ if(S.h[i]===4&&g.some(j=>S.h[j]<4))return false; // hotel: every site in the set needs 4 houses first
  if(S.h[i]===4?S.bt<1:S.bh<1)return false;return S.pl[pid].cash>=s.house}
 function canSell(pid,i){const s=D.sp[i];if(s.t!=='p'||S.own[i]!==pid||!S.h[i])return false;if(rl().ev&&grp(s.g).some(j=>S.h[j]>S.h[i]))return false;return S.h[i]===5||!grp(s.g).some(j=>S.h[j]===5)} // sell hotels in the set before its houses
 function canMort(pid,i){const s=D.sp[i];if(S.own[i]!==pid||S.m[i])return false;return s.t!=='p'||grp(s.g).every(j=>!S.h[j])}

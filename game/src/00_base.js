@@ -48,4 +48,3 @@ function actor(){if(!S)return -1;if(S.auc)return aucBidder();if(S.trade)return S
 
 let SPEEDF=1; const pace=ms=>Math.round(ms*SPEEDF);  // global animation/CPU pacing (1 = normal, 0.4 = fast)
 const EXT_ACTS=[], EXT_RENDER=[];  // module hooks: EXT_ACTS fns (x,btn)=>true if handled; EXT_RENDER fns run after render()
-EXT_ACTS.push(x=>{if(x!=='hrev')return false;HR.ev=!HR.ev;if($('ov').dataset.k==='online'){netReadCfg();showOnline()}else{readNames();showSetup()}return true}); // house-rule toggle not in 30_ui's hr regex
