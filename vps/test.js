@@ -1,4 +1,4 @@
-// Server dice test: run with `npm test` in vps/. Starts server.js on a spare port with a temp data dir, twice (to check the roll log survives a restart).
+// Server test: run with `npm test` in vps/. Starts server.js on a spare port with a temp data dir, several times (to check data survives a restart).
 'use strict';
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert'), W = require('ws');
 const PORT = 18000 + (process.pid % 1000), DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'spg-test-')), ROOM = 'spg-abc-234';
@@ -17,28 +17,61 @@ function client() {
   let srv = await server(), c = await client(), r;
   const adm = auth => fetch(`http://127.0.0.1:${PORT}/admin?json`, auth ? { headers: { authorization: 'Basic ' + Buffer.from((auth.includes(':') ? '' : 'mohammad:') + auth).toString('base64') } } : {});
   assert.equal((await adm('')).status, 404, 'admin page off without ADMIN_TOKEN');
+  r = await fetch(`http://127.0.0.1:${PORT}/%E0%A4%A`); assert.equal(r.status, 400, 'malformed URL -> 400');
+  assert.equal(await (await fetch(`http://127.0.0.1:${PORT}/healthz`)).text(), 'ok', 'server still alive after a malformed URL');
   r = await c.q({ t: 'roll', room: ROOM }); assert.equal(r.code, 'not-joined', 'roll before join must be refused');
   await c.q({ t: 'join', room: ROOM });
+  assert.equal((await c.q({ t: 'roll', room: ROOM })).code, 'not-found', 'no dice log for a room that does not exist');
+  assert.deepEqual(await c.q({ t: 'pres', room: ROOM, data: { spg: { dev: 'dev1' } } }), { t: 'ack', id: 4 });
+  // stale writes refused; the server stamps the sender
+  const room = seq => ({ t: 'set', path: 'rooms/ABC-234', data: { from: 'someone-else', S: { pl: [{ n: 'A', cash: 1 }], seq } } });
+  assert.equal((await c.q(room(5))).t, 'ack');
+  assert.equal((await c.q(room(5))).code, 'stale', 'same seq refused'); assert.equal((await c.q(room(4))).code, 'stale', 'older seq refused');
+  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { S: { pl: [] } } })).code, 'stale', 'missing seq refused');
+  assert.equal((await c.q(room(6))).t, 'ack', 'newer seq accepted');
+  r = await c.q({ t: 'get', path: 'rooms/ABC-234' }); assert.equal(r.data.S.seq, 6); assert.equal(r.data.from, 'dev1', 'from = the socket\'s device, not the client-supplied one');
+  r = await c.q({ t: 'set', path: 'rooms/BIG-111', data: { S: { seq: 1, pad: 'x'.repeat(70000) } } }); assert.equal(r.code, 'too-large', 'room doc size capped');
+  r = await c.q({ t: 'set', path: 'rooms/NOP-111/claims/d1', data: { seat: 1 } }); assert.equal(r.code, 'full', 'no claim for a room that does not exist');
   for (let i = 1; i <= 30; i++) { r = await c.q({ t: 'roll', room: ROOM }); assert.equal(r.seq, i); assert(r.d.length === 2 && r.d.every(x => Number.isInteger(x) && x >= 1 && x <= 6), 'dice 1-6') }
+  // one roll per game seq: asking again returns the same dice
+  const g1 = await c.q({ t: 'roll', room: ROOM, gs: 40 }), g2 = await c.q({ t: 'roll', room: ROOM, gs: 40 });
+  assert.deepEqual([g2.seq, g2.d], [g1.seq, g1.d], 'same gs, same roll'); assert.equal(g1.seq, 31);
+  assert.equal((await c.q({ t: 'roll', room: ROOM, gs: 41 })).seq, 32, 'next gs, next roll');
+  // rate limit: the error carries the request id (so the client's promise settles)
+  const c2 = await client(), many = await Promise.all(Array.from({ length: 700 }, () => c2.q({ t: 'get', path: 'rooms/ABC-234' })));
+  assert(many.some(x => x.code === 'rate-limited'), 'rate limit hits'); assert(many.every(x => x.t === 'ack' || x.code === 'rate-limited'), 'every request answered by id'); c2.close();
+  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { S: { pl: [], seq: 7, over: true } } })).t, 'ack');   // ended: not on the admin list
   const seven = (await c.q({ t: 'dice', room: ROOM, seq: 7 })).d;
   r = await c.q({ t: 'get', path: 'dice/' + ROOM }); assert.equal(r.code, 'invalid-argument', 'dice log must not be readable as a doc');
   r = await c.q({ t: 'set', path: 'dice/' + ROOM, data: { next: 1, log: [] } }); assert.equal(r.code, 'invalid-argument', 'dice log must not be writable');
-  c.close(); await sleep(1200); srv.kill(); await sleep(300);   // 1.2 s: let the debounced save finish
+  c.close(); srv.kill(); await sleep(300);   // SIGTERM: the server saves before exiting
   srv = await server({ ADMIN_TOKEN: 's3cret' }); c = await client(); await c.q({ t: 'join', room: ROOM });
   await c.q({ t: 'set', path: 'rooms/XYZ-789', data: { S: { pl: [{ n: 'Ali', cash: 1500 }], round: 3 } } });
   await c.q({ t: 'set', path: 'rooms/OVR-111', data: { S: { pl: [{ n: 'Old' }], over: true } } });
+  await c.q({ t: 'set', path: 'rooms/XSS-111', data: { S: { pl: [{ n: '<img src=x onerror=alert(1)>', cash: '<b>1</b>' }], round: '<script>alert(2)</script>', lobby: '<i>' } } });
   assert.equal((await adm('')).status, 401, 'admin needs a password'); assert.equal((await adm('wrong')).status, 401, 'wrong password refused');
   assert.equal((await adm('someone:s3cret')).status, 401, 'only the admin user');
+  r = await fetch(`http://127.0.0.1:${PORT}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('mohammad:s3cret').toString('base64') } });
+  const html = await r.text(), csp = r.headers.get('content-security-policy') || '';
+  assert(!/<img|<script>alert|<b>1|<i>/.test(html) && html.includes('&#60;img src=x'), 'admin page escapes room data');
+  assert(/script-src 'nonce-/.test(csp) && !/unsafe-inline/.test(csp) && !/onsubmit=/.test(html), 'admin page has a CSP without inline handlers');
+  assert.equal((await c.q({ t: 'set', path: 'rooms/XSS-111/claims/d1', data: { seat: 0 } })).t, 'ack');
+  await c.q({ t: 'set', path: 'rooms/XSS-111', data: { S: { pl: [], over: true } } });   // no seq stored: accepted; ended rooms are not listed
   r = await (await adm('s3cret')).json(); assert.deepEqual(r.map(x => [x.code, x.round, x.online]), [['XYZ-789', 3, 0]], 'admin lists open rooms with online count, not ended ones');
   const del = (h = {}) => fetch(`http://127.0.0.1:${PORT}/admin/delete`, { method: 'POST', redirect: 'manual', body: 'code=XYZ-789', headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + Buffer.from('mohammad:s3cret').toString('base64'), ...h } });
   assert.equal((await del({ origin: 'https://evil.example' })).status, 403, 'cross-site delete refused');
   assert.equal((await adm('s3cret')).status, 200); assert.equal((await del()).status, 303);
   assert.deepEqual(await (await adm('s3cret')).json(), [], 'room deleted');
   assert.equal((await c.q({ t: 'get', path: 'rooms/XYZ-789' })).data, null, 'room doc gone');
+  assert.equal((await c.q({ t: 'set', path: 'rooms/XYZ-789', data: { S: { pl: [], seq: 99 } } })).code, 'gone', 'a late write does not bring a deleted room back');
   assert.deepEqual((await c.q({ t: 'dice', room: ROOM, seq: 7 })).d, seven, 'log survives restart');
-  assert.equal((await c.q({ t: 'roll', room: ROOM })).seq, 31, 'seq continues after restart');
+  assert.equal((await c.q({ t: 'roll', room: ROOM })).seq, 33, 'seq continues after restart');
   assert.equal((await c.q({ t: 'dice', room: ROOM, seq: 999 })).code, 'not-found');
   assert.equal((await c.q({ t: 'dice', room: 'spg-zzz-999', seq: 1 })).code, 'not-joined');
   await c.q({ t: 'leave', room: ROOM }); assert.equal((await c.q({ t: 'roll', room: ROOM })).code, 'not-joined', 'roll after leave must be refused');
-  c.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); console.log('server dice: all checks passed');
+  c.close(); srv.kill(); await sleep(300);
+  // an unreadable docs.json is moved aside, not overwritten
+  fs.writeFileSync(path.join(DATA, 'docs.json'), '{broken'); srv = await server(); srv.kill(); await sleep(300);
+  assert(fs.readdirSync(DATA).some(f => f.startsWith('docs.json.bad-')), 'bad docs.json kept aside');
+  fs.rmSync(DATA, { recursive: true, force: true }); console.log('server: all checks passed');
 })().catch(e => { console.error('FAIL:', e.message); process.exit(1) });
