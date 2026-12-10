@@ -21,8 +21,9 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveNow(); proc
 // only these paths are allowed: rooms/<CODE> and rooms/<CODE>/claims/<DEV>
 const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}(\/claims\/[A-Za-z0-9_-]{1,40})?$/, COL_RE = /^rooms\/[A-Z0-9-]{3,16}\/claims$/;
 // storage caps (JSON characters / document counts); deleted rooms leave a tombstone docs['gone/<CODE>'] so a late write can't bring them back
-const MAX_ROOM = 64 * 1024, MAX_CLAIM = 1024, MAX_ROOMS = +process.env.MAX_ROOMS || 2000, MAX_CLAIMS = 16;
+const MAX_ROOM = 64 * 1024, MAX_CLAIM = 1024, MAX_ROOMS = +process.env.MAX_ROOMS || 2000, MAX_CLAIMS = 16, MAX_DEVS = 50000;
 const count = re => { let n = 0; for (const k in docs) if (re.test(k)) n++; return n };
+// device ids: docs['devs/<id>'] = {data:{h: sha256(token)}}, pruned like rooms when unused
 // server dice: per-room roll log under docs['dice/<room>'] = {data:{next,log:[{seq,d,at}]}}; DOC_RE keeps it out of reach of set/get
 const DICE_MAX = 500;
 const parentOf = p => p.slice(0, p.lastIndexOf('/'));
@@ -110,10 +111,14 @@ wss.on('connection', ws => {
         if (docs['gone/' + code]) return err('gone');
         m.data.from = ws.dev;   // the server says who wrote it; a client-supplied "from" is ignored
         if (JSON.stringify(m.data).length > (claim ? MAX_CLAIM : MAX_ROOM)) return err('too-large');
-        if (claim ? !docs['rooms/' + code] || (!cur && count(new RegExp('^rooms/' + code + '/claims/')) >= MAX_CLAIMS) : !cur && count(/^rooms\/[^/]+$/) >= MAX_ROOMS) return err('full');
-        // refuse an out-of-date game state: its seq must be newer than the stored one
+        if (claim && !docs['rooms/' + code]) return err('not-found');
+        if (claim && p.split('/').pop() !== ws.dev) return err('permission-denied');   // a device claims only as itself
+        if (claim && !cur) { const ks = Object.keys(docs).filter(k => k.startsWith('rooms/' + code + '/claims/'));   // claims are one-shot requests: the oldest makes room
+          if (ks.length >= MAX_CLAIMS) delete docs[ks.sort((a, b) => docs[a].at - docs[b].at)[0]] }
+        if (!claim && !cur && count(/^rooms\/[^/]+$/) >= MAX_ROOMS) return err('full');
+        // compare-and-swap: a game state must say which stored seq it was based on (base) and be newer than it
         const old = !claim && cur && cur.data.S && cur.data.S.seq;
-        if (Number.isFinite(old) && !(m.data.S && m.data.S.seq > old)) return err('stale');
+        if (Number.isFinite(old) && !(m.data.base === old && m.data.S && m.data.S.seq > old)) return err('stale');
         const existed = !!cur; docs[p] = { data: m.data, at: Date.now() }; persist(); ack();
         for (const [w, sid] of docSubs.get(p) || []) send(w, { t: 'doc', sub: sid, data: m.data });
         for (const [w, sid] of colSubs.get(parentOf(p)) || []) send(w, { t: 'col', sub: sid, changes: [{ type: existed ? 'modified' : 'added', id: p.split('/').pop(), data: m.data }] });
@@ -128,15 +133,20 @@ wss.on('connection', ws => {
         if (!rooms.has(r)) rooms.set(r, new Map()); rooms.get(r).set(ws, { id: ws.cid, presence: null }); ws.rooms.add(r); ack({ self: ws.cid, peers: peersOf(r) }); return broadcastPeers(r) }
       if (t === 'pres') { const r = rooms.get(m.room), me = r && r.get(ws); if (!me) return err('not-joined');
         if (JSON.stringify(m.data || null).length > 4096) return err('too-large'); me.presence = m.data || null;
-        const dv = m.data && m.data.spg && m.data.spg.dev; if (!ws.dev && typeof dv === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(dv)) ws.dev = dv;   // first device id announced sticks to this socket
+        if (m.data && m.data.spg && typeof m.data.spg === 'object') m.data.spg.dev = ws.dev;   // presence carries the proven device id only
         ack(); return broadcastPeers(m.room) }
+      // hello: the device proves its id with a secret token; the first token seen for an id owns it (docs['devs/<id>'] keeps its hash)
+      if (t === 'hello') { const dv = m.dev, tk = m.tok, k = 'devs/' + dv;
+        if (typeof dv !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(dv) || typeof tk !== 'string' || tk.length < 16 || tk.length > 100) return err('invalid-argument');
+        const h = hash(tk).toString('hex'); if (docs[k] ? docs[k].data.h !== h : count(/^devs\//) >= MAX_DEVS) return err(docs[k] ? 'permission-denied' : 'full');
+        docs[k] = { data: { h }, at: Date.now() }; persist(); ws.dev = dv; return ack() }
       if (t === 'roll' || t === 'dice') { const r = String(m.room || ''), k = 'dice/' + r; if (!ws.rooms.has(r)) return err('not-joined');
         if (t === 'dice') { const e = docs[k] && docs[k].data.log.find(x => x.seq === m.seq); return e ? ack({ seq: e.seq, d: e.d }) : err('not-found') }
-        if (!docs['rooms/' + r.slice(4).toUpperCase()]) return err('not-found');   // dice only for a room that exists (room spg-abc-234 = doc rooms/ABC-234)
+        if (!r.startsWith('spg-') || !docs['rooms/' + r.slice(4).toUpperCase()]) return err('not-found');   // dice only for a room that exists (room spg-abc-234 = doc rooms/ABC-234)
         // one roll per game state: asking again for the same game seq (gs) returns the same dice
         const old = Number.isInteger(m.gs) && docs[k] && docs[k].data.log.find(x => x.gs === m.gs); if (old) return ack({ seq: old.seq, d: old.d });
         const L = (docs[k] = docs[k] || { data: { next: 1, log: [] } }), e = { seq: L.data.next++, d: [crypto.randomInt(1, 7), crypto.randomInt(1, 7)], at: Date.now(), gs: Number.isInteger(m.gs) ? m.gs : null };
-        L.at = e.at; L.data.log.push(e); if (L.data.log.length > DICE_MAX) L.data.log.splice(0, L.data.log.length - DICE_MAX); persist(); return ack({ seq: e.seq, d: e.d }) }
+        L.at = e.at; L.data.log.push(e); if (L.data.log.length > DICE_MAX) L.data.log.splice(0, L.data.log.length - DICE_MAX); saveNow(); return ack({ seq: e.seq, d: e.d }) }   // saved before the answer: after a crash the counter must not hand out a seq again
       if (t === 'leave') { leaveRoom(ws, m.room); ws.rooms.delete(m.room); return ack() }
       err('unknown');
     } catch (e) { err('internal') }

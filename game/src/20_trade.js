@@ -70,7 +70,7 @@ function aucNext(){const A=S.auc;if(!A)return;
  if(A.in.length&&aucBidder()===A.lead)A.turn++;  // safety: the leader never bids against themself
  go()}
 function aucSchedule(){const A=S.auc;if(!A||aucTimer||aucOver()||!NET.runsCpu())return;const pid=aucBidder();if(!S.pl[pid].cpu)return;
- aucTimer=setTimeout(()=>{aucTimer=null;if(!S.auc||aucBidder()!==pid)return;aucAct(pid,cpuBidStep(pid))},pace(humans()?650:220))}
+ aucTimer=setTimeout(()=>{aucTimer=null;if(!S.auc||aucBidder()!==pid||!S.pl[pid].cpu)return;aucAct(pid,cpuBidStep(pid))},pace(humans()?650:220))}
 function cpuBidStep(pid){const A=S.auc,q=S.pl[pid];let max=Math.min(A.val[pid]??aucValue(pid,A.i),q.cash-80);
  for(const st of [100,50,10]){const nb=A.bid+st;if(nb<=max&&(st===10||nb<=max*(st===100?.7:.85)))return st}return 0}
 function aucEnd(){const A=S.auc,s=D.sp[A.i];clearTimeout(aucTimer);aucTimer=null;
@@ -107,9 +107,12 @@ function cpuEval(pid,t){const after=ownAfter(t),isTo=pid===t.to;
  const gain=recvIds.reduce((s,i)=>s+propVal(pid,i,true,after),0)+cashIn,lose=giveIds.reduce((s,i)=>s+propVal(pid,i,false,after),0)+cashOut+fee;
  if((cashOut>0||fee>0)&&S.pl[pid].cash-cashOut+cashIn-fee<50)return{ok:false,why:['That would leave me short of cash.','هذا سيتركني بلا نقد كافٍ.']};
  if(giveIds.some(i=>D.sp[i].t==='p'&&ownsIn(pid,D.sp[i].g)>=2)&&gain<lose*1.1)return{ok:false,why:['That breaks up a colour set I\'m building.','هذا يفكّك مجموعة أبنيها.']};
- if(gain-lose>=lose*(({easy:0,normal:0.1,hard:0.25}[L]??0.1)+Math.random()*.15))return{ok:true}; // random margin: no exact accept price to find
+ if(gain-lose>=lose*(({easy:0,normal:0.1,hard:0.25}[L]??0.1)+(Math.sin(pid*12.9898+S.round*78.233)*43758.5453%1+1)%1*.15))return{ok:true}; // hidden margin, fixed per computer per round: resending a declined offer can't roll a yes
  return{ok:false,why:['Not enough value for me.','العرض غير كافٍ بالنسبة لي.']}}
+const liq=ids=>ids.reduce((s,i)=>s+(S.m[i]?0:D.sp[i].price/2),0); // what the lands would raise (as in worth())
 function tradeValid(t){const a1=S.pl[t.from],b1=S.pl[t.to];if(!a1||!b1||a1.out||b1.out)return false;
+ // a player in debt may only trade if it doesn't lower what they can raise, so they can't gift it all away from the creditor
+ if(S.ph==='debt'&&(t.from===S.cur?t.cashGet-t.cashGive-mfee(t.get)+liq(t.get)-liq(t.give):t.to===S.cur?t.cashGive-t.cashGet-mfee(t.give)+liq(t.give)-liq(t.get):0)<0)return false;
  return t.give.every(i=>tradable(t.from,i))&&t.get.every(i=>tradable(t.to,i))&&a1.cash>=t.cashGive&&b1.cash>=t.cashGet
   &&a1.cash-t.cashGive+t.cashGet>=mfee(t.get)&&b1.cash-t.cashGet+t.cashGive>=mfee(t.give)}
 const listNames=(ids,ar)=>ids.length?ids.map(i=>ar?D.sp[i].ar:D.sp[i].en).join(ar?'، ':', '):'';
@@ -120,7 +123,7 @@ function feeLine(t){const fa=mfee(t.get),fb=mfee(t.give);if(!fa&&!fb)return '';
  const one=(pid,f)=>f?T(`${nm(S.pl[pid])} pays ${sr(f)}`,`${nm(S.pl[pid])} يدفع ${sa(f)}`):'';
  return `<p class="meta"><b>${T('Mortgage fee (10% to the bank)','رسوم الرهن (١٠٪ للبنك)')}:</b> ${[one(t.from,fa),one(t.to,fb)].filter(Boolean).join(' · ')}</p>`}
 function applyTrade(t){const fa=mfee(t.get),fb=mfee(t.give);t.give.forEach(i=>S.own[i]=t.to);t.get.forEach(i=>S.own[i]=t.from);
- S.pl[t.from].cash+=t.cashGet-t.cashGive-fa;S.pl[t.to].cash+=t.cashGive-t.cashGet-fb;sfx('coin');st_(t.from,'trades');st_(t.to,'trades');
+ S.pl[t.from].cash+=t.cashGet-t.cashGive-fa;S.pl[t.to].cash+=t.cashGive-t.cashGet-fb;UNDO=null;sfx('coin');st_(t.from,'trades');st_(t.to,'trades');
  const [en,ar]=tradeText(t);say('Trade done: '+en,'تمّت الصفقة: '+ar);
  if(fa||fb)say(`Mortgage fees paid to the bank: ${[fa?nm(S.pl[t.from])+' '+sr(fa):'',fb?nm(S.pl[t.to])+' '+sr(fb):''].filter(Boolean).join(', ')}.`,`رسوم رهن مدفوعة للبنك: ${[fa?nm(S.pl[t.from])+' '+sa(fa):'',fb?nm(S.pl[t.to])+' '+sa(fb):''].filter(Boolean).join('، ')}.`)}
 function transfer(i,from,to,price){applyTrade({from:to,to:from,give:[],get:[i],cashGive:price,cashGet:0})}
@@ -156,14 +159,15 @@ function showTrade(){const t=S.trade;if(!t)return;const A=S.pl[t.from],B=S.pl[t.
 let TB=null;
 const canTradeNow=()=>S&&!S.over&&!P().cpu&&NET.mine(S.cur)&&['roll','end','debt'].includes(S.ph)&&!S.trade&&!S.auc;
 // builder still usable? (a counter-offer is built by the player who received the offer, possibly off-turn)
-const builderOk=()=>TB&&S&&!S.over&&!S.trade&&!S.auc&&!S.pl[TB.from].out&&!S.pl[TB.from].cpu&&NET.mine(TB.from)&&(TB.from!==S.cur||['roll','end','debt'].includes(S.ph));
+const builderOk=()=>TB&&S&&!S.over&&(TB.counter?S.trade&&S.trade.ctr:!S.trade)&&!S.auc&&!S.pl[TB.from].out&&!S.pl[TB.from].cpu&&NET.mine(TB.from)&&(TB.from!==S.cur||['roll','end','debt'].includes(S.ph));
+const ctrTB=t=>({from:t.to,to:t.from,give:new Set(t.get),get:new Set(t.give),cg:t.cashGet,ct:t.cashGive,counter:true}); // counter-offer starts from the offer, sides swapped
 function openBuilder(partner,getIds){const me=S.cur;const others=S.pl.map((q,k)=>k).filter(k=>k!==me&&!S.pl[k].out);if(!others.length)return;
  TB={from:me,to:others.includes(partner)?partner:others[0],give:new Set(),get:new Set(getIds||[]),cg:0,ct:0};showBuilder()}
 function showBuilder(){const me=TB.from,P0=S.pl[me],Q=S.pl[TB.to];
  const others=TB.counter?[TB.to]:S.pl.map((q,k)=>k).filter(k=>k!==me&&!S.pl[k].out);
  const rows=(pid,set,pre)=>{const ids=S.own.map((o,i)=>tradable(pid,i)?i:-1).filter(i=>i>=0);
   return ids.length?ids.map(i=>`<button class="tb-p" data-act="${pre}${i}" aria-pressed="${set.has(i)}"><span class="sw" style="background:${D.sp[i].color||'#333'}"></span><span>${D.sp[i].en} <span class="ar">${D.sp[i].ar}</span><small>${M(D.sp[i].price)}${S.m[i]?' · '+T('mortgaged','مرهون'):''}</small></span></button>`).join(''):`<p class="meta">${T('No tradable properties.','لا عقارات قابلة للتبادل.')}</p>`};
- const cash=(side,v,max)=>`<div class="tb-cash"><b>${T('Cash','نقد')}: ${M(v)}</b>${[-100,-50,-10,10,50,100].map(d=>`<button data-act="trc${side}${d}" ${v+d<0||v+d>max?'disabled':''}>${d>0?'+':''}${d}</button>`).join('')}</div>`;
+ const cash=(side,v,max)=>`<div class="tb-cash"><b>${T('Cash','نقد')}</b><input type="number" inputmode="numeric" min="0" max="${max}" step="10" value="${v}" data-cash="${side}" aria-label="Cash amount · مبلغ النقد" style="width:6.5em">${[-100,-50,-10,10,50,100].map(d=>`<button data-act="trc${side}${d}" ${v+d<0||v+d>max?'disabled':''}>${d>0?'+':''}${d}</button>`).join('')}</div>`;
  const empty=!TB.give.size&&!TB.get.size&&!TB.cg&&!TB.ct,fl=feeLine({from:me,to:TB.to,give:[...TB.give],get:[...TB.get]});
  open(`<h3>${TB.counter?T('Counter-offer','عرض مضاد'):T('Propose a trade','اقترح صفقة')}</h3>${TB.counter?`<p class="meta">${T(`Edit the deal, then send it back to ${nm(Q)}.`,`عدّل الصفقة ثم أرسلها إلى ${nm(Q)}.`)}</p>`:''}
  <p class="meta">${T('Trade with','التبادل مع')}</p><div class="mb">${others.map(k=>`<button class="tgl" data-act="trp${k}" aria-pressed="${k===TB.to}">${nm(S.pl[k])}</button>`).join('')}</div>
@@ -182,9 +186,8 @@ EXT_ACTS.push((x,b)=>{
  if(x==='tcancel'&&S.trade){const t=S.trade;if(S.pl[t.from].cpu||!NET.mine(t.from))return true;S.trade=null;close();say(`${nm(S.pl[t.from])} withdrew the trade offer.`,`${nm(S.pl[t.from])} سحب عرض التبادل.`);busy=false;go();return true}
  if(x==='tyes'&&S.trade){const t=S.trade;S.trade=null;close();if(tradeValid(t))applyTrade(t);else say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');busy=false;go();return true}
  if(x==='tno'&&S.trade){const t=S.trade;S.trade=null;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4;close();say(`${nm(S.pl[t.to])} declined the trade.`,`${nm(S.pl[t.to])} رفض الصفقة.`);busy=false;go();return true}
- if(x==='tcounter'&&S.trade){const t=S.trade;S.trade=null;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4;close();
-  say(`${nm(S.pl[t.to])} is making a counter-offer.`,`${nm(S.pl[t.to])} يقدّم عرضًا مضادًا.`);busy=false;go();
-  TB={from:t.to,to:t.from,give:new Set(t.get),get:new Set(t.give),cg:t.cashGet,ct:t.cashGive,counter:true};showBuilder();return true}
+ if(x==='tcounter'&&S.trade){const t=S.trade;if(t.ctr)return true;t.ctr=1;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4; // the offer stays open while it is countered, so the game waits
+  say(`${nm(S.pl[t.to])} is making a counter-offer.`,`${nm(S.pl[t.to])} يقدّم عرضًا مضادًا.`);TB=ctrTB(t);busy=false;go();return true}
  // builder
  if(x==='trade'){if(canTradeNow())openBuilder();return true}
  if(/^offer\d+$/.test(x)){const i=+x.slice(5);if(canTradeNow()&&S.own[i]>=0&&S.own[i]!==S.cur)openBuilder(S.own[i],tradable(S.own[i],i)?[i]:[]);return true}
@@ -193,9 +196,10 @@ EXT_ACTS.push((x,b)=>{
  if(m=x.match(/^trp(\d+)$/)){if(TB.counter)return true;TB={from:TB.from,to:+m[1],give:TB.give,get:new Set(),cg:TB.cg,ct:0};sfx('click');showBuilder();return true}
  if(m=x.match(/^tr([gt])(\d+)$/)){const set=m[1]==='g'?TB.give:TB.get,i=+m[2];set.has(i)?set.delete(i):set.add(i);showBuilder();return true}
  if(m=x.match(/^trc([gt])(-?\d+)$/)){const d=+m[2];if(m[1]==='g')TB.cg=Math.max(0,Math.min(S.pl[TB.from].cash,TB.cg+d));else TB.ct=Math.max(0,Math.min(S.pl[TB.to].cash,TB.ct+d));showBuilder();return true}
- if(x==='trx'){TB=null;close();render();return true}
- if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};TB=null;close();
-  if(!proposeTrade(t))go();return true}
+ if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;
+  S.trade=null;say(`${nm(c)} declined the trade.`,`${nm(c)} رفض الصفقة.`);busy=false;go();return true}
+ if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(TB.counter)S.trade=null;TB=null;close();busy=false;
+  if(!tradeValid(t))say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');if(!proposeTrade(t))go();return true}
  return false});
 
 EXT_RENDER.push(()=>{if(!S)return;const k=$('ov').dataset.k;
@@ -203,10 +207,17 @@ EXT_RENDER.push(()=>{if(!S)return;const k=$('ov').dataset.k;
  if(k==='trade'&&!S.trade){trSig='';close()}
  if(k==='tradeb'&&!builderOk()){TB=null;close()}
  if(S.ph==='auction'&&S.auc){const A=S.auc;if(k!=='auction'||aucSig!==JSON.stringify([A.i,A.bid,A.lead,A.in,A.turn]))showAuc();aucSchedule();return}
- if(S.trade){const t=S.trade;if(k!=='trade'||trSig!==JSON.stringify(t))showTrade();
+ if(S.trade){const t=S.trade;
+  if(t.ctr&&!S.pl[t.to].cpu&&NET.mine(t.to)){if(!TB)TB=ctrTB(t);if($('ov').dataset.k!=='tradeb')showBuilder()} // the counter window can't be lost: it comes back until sent or cancelled
+  else if(k!=='trade'||trSig!==JSON.stringify(t))showTrade();
   if(S.pl[t.to]&&S.pl[t.to].cpu&&NET.runsCpu()&&!cpuRespT)cpuRespT=setTimeout(()=>{cpuRespT=null;const t2=S.trade;if(!t2||!S.pl[t2.to].cpu)return;
    const r=cpuEval(t2.to,t2);S.trade=null;if(r.ok&&tradeValid(t2))applyTrade(t2);else{if(t2.cpuInit)S.decl[t2.from+'-'+t2.key]=S.round+4;say(`${nm(S.pl[t2.to])} declined the trade: ${r.why?r.why[0]:'not possible.'}`,`${nm(S.pl[t2.to])} رفض الصفقة: ${r.why?r.why[1]:'غير ممكنة.'}`)}
    close();busy=false;go()},pace(600))}});
 let cpuRespT=null;
+// typed cash amount: update the draft without redrawing, so the next click (e.g. Propose) still lands
+document.addEventListener('input',e=>{const i=e.target.closest&&e.target.closest('[data-cash]');if(!i||!TB||!S)return;
+ const g=i.dataset.cash==='g',v=Math.max(0,Math.min(S.pl[g?TB.from:TB.to].cash,Math.floor(+i.value||0)));if(g)TB.cg=v;else TB.ct=v;
+ const b=document.querySelector('[data-act="trgo"]');if(b)b.disabled=!TB.give.size&&!TB.get.size&&!TB.cg&&!TB.ct});
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('[data-cash]')&&TB&&S)e.target.value=e.target.dataset.cash==='g'?TB.cg:TB.ct});
 // keep auction / trade answers from being dismissed with Escape
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&['auction','trade'].includes($('ov').dataset.k))e.stopImmediatePropagation()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(['auction','trade'].includes($('ov').dataset.k)||$('ov').dataset.k==='tradeb'&&TB&&TB.counter))e.stopImmediatePropagation()},true);

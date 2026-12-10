@@ -69,7 +69,7 @@ function render(){
  }
  if(S.over)ac=btn('xresults','Game results','نتائج اللعبة')+btn('newgame','New game','لعبة جديدة','alt'); // reopen the summary after closing it
  {const ae=document.activeElement;if($('acts').contains(ae))ACTF=ae.dataset.act;else if(ae&&ae!==document.body)ACTF=null;
-  $('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
+  if($('acts')._h!==ac){$('acts')._h=ac;$('acts')._t=performance.now()}$('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
@@ -110,7 +110,7 @@ function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
   <div class="df">${s.house?T(`Houses ${sr(s.house)} each · Hotel ${sr(s.house)} + 4 houses`,`المنزل ${sa(s.house)} · الفندق ${sa(s.house)} + ٤ منازل`)+'<br>':''}
   <b>${T('Price '+sr(s.price)+' · Mortgage '+sr(s.price/2),'السعر '+sa(s.price)+' · الرهن '+sa(s.price/2))}</b><br>${st}</div></div>`}
 function showSpace(i){const s=D.sp[i];
- if(['p','st','ut'].includes(s.t)){const o=S?S.own[i]:-1,can=S&&!S.over&&!P().cpu&&o>=0&&o!==S.cur&&!S.pl[o].out&&['roll','end'].includes(S.ph)&&!(s.t==='p'&&grp(s.g).some(j=>S.h[j]));
+ if(['p','st','ut'].includes(s.t)){const o=S?S.own[i]:-1,can=canTradeNow()&&o>=0&&o!==S.cur&&!S.pl[o].out&&!(s.t==='p'&&grp(s.g).some(j=>S.h[j]));
   const g=S&&!S.over&&o>=0?mgrCtx():null,mineHere=g&&o===g.pid&&!g.p.cpu; // your own property: manage it right from the deed
   const mg=mineHere?`<div class="mcard sp-mg"><div class="bt">${mgrBtns(i,g.pid,g.p,g.ok)}</div>${g.ok?'':`<p class="meta" style="padding:0 10px 8px">${T('Build, sell or mortgage on your turn.','ابنِ أو بِع أو ارهن في دورك.')}</p>`}</div>`:'';
   return open(deedHTML(i)+mg+`<div class="mb">${can?`<button data-act="offer${i}">${T('Make an offer','قدّم عرضًا')}</button>`:''}<button class="alt" data-act="close">${T('Close','إغلاق')}</button></div>`,'deed'+i)}
@@ -137,7 +137,7 @@ function showManage(){if(!S)return;
   const b=mgrBtns(i,pid,p,ok);
   return `<div class="mcard ${S.m[i]?'m':''}"><div class="mh" style="background:${s.color||'#2b2b2b'};color:${s.t==='p'&&s.light?'#222':'#fff'}"><b>${s.en}</b><span class="ar">${s.ar}</span></div><div class="mi"><span>${st}</span><span class="rent">${rent}</span></div><div class="bt">${b}</div></div>`}).join('');
  open(`<h3>${T(nm(p)+' — properties','عقارات '+nm(p))}</h3><p class="meta">${T('Cash','النقد')}: <b>${M(p.cash)}</b>${S.debt?' · '+T('Owes','عليه')+' '+M(S.debt.amt):''}</p>${rows?`<div class="mgrid">${rows}</div>`:`<p>${p.cpu?T('Computer players manage their own properties.','الكمبيوتر يدير عقاراته بنفسه.'):T('No properties yet — buy some!','لا توجد عقارات بعد — اشترِ بعضها!')}</p>`}
-  ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${T('Build houses on any site of a full colour set, in any order. A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب. الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
+  ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${rl().ev?T('Build houses on a full colour set evenly: each new house goes on a site with the fewest.','ابنِ منازل على المجموعة الكاملة بالتساوي: كل منزل جديد على الأرض الأقل منازل.'):T('Build houses on any site of a full colour set, in any order.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب.')} ${T('A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
 let setup,limit;
 // presets: built-in ones plus your own (saved in this browser). Seats: cpu=false is a person (pass-and-play locally, a friend seat online; seat 0 is always you online).
@@ -211,6 +211,7 @@ document.addEventListener('click',e=>{
  SFX.unlock();if(e.target===$('ov')&&!['card','setup','trade','auction','home'].includes($('ov').dataset.k)){if($('ov').dataset.k==='tradeb')TB=null;close();return render()} // click on the dimmed backdrop closes non-blocking dialogs
  const c=e.target.closest('.cell');if(c&&!e.target.closest('button')){showSpace(+c.dataset.i);return}
  const b=e.target.closest('[data-act],[data-lang]');if(!b)return;
+ if(b.closest('#acts')&&(e.detail>1||performance.now()-($('acts')._t||0)<300))return; // a double-click must not land on the button that replaced the one clicked
  if(b.dataset.lang){lang=b.dataset.lang;try{localStorage.setItem('spg-lang',lang)}catch(_){}render();return}
   let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
  const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
@@ -219,7 +220,7 @@ document.addEventListener('click',e=>{
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
  if(x==='spd'){SPEEDF=SPEEDF<1?1:0.45;try{localStorage.setItem('spg-speed',SPEEDF)}catch(_){}return render()}
  if(x==='undo'&&UNDO&&S&&!P().cpu&&!ANIM.on){S=JSON.parse(UNDO);UNDO=null;syncVis();close();return go()}
- if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno'].includes(x)||x.startsWith('au'))UNDO=null;
+ if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno','trgo'].includes(x)||x.startsWith('au')||x.startsWith('offer'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
  if(/^hr(c\d+|jp|go2|auc|jr|ev)$/.test(x)){const k=x.slice(2);if(k[0]==='c')HR.cash=+k.slice(1);else HR[k]=!HR[k];if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
@@ -241,7 +242,7 @@ document.addEventListener('click',e=>{
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
- if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
+ if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);
@@ -260,7 +261,7 @@ document.addEventListener('click',e=>{
   if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
   go();return ok_==='manage'?showManage():showSpace(i)}
 });
-document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&$('ov').dataset.k!=='card'&&$('ov').dataset.k!=='setup'&&$('ov').dataset.k!=='trade')close();
+document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&!['card','setup','trade','home'].includes($('ov').dataset.k))close();
  if(e.key==='Tab'&&ov){const f=[...$('mod').querySelectorAll('button:not([disabled]),input,select,textarea,a[href]')],i=f.indexOf(document.activeElement); // keep Tab inside the dialog
   if(f.length&&(e.shiftKey?i<=0:i<0||i===f.length-1)){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}return}
  const c=e.target.classList&&e.target.classList.contains('cell')?e.target:null;
@@ -269,7 +270,7 @@ document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('sho
   const j=D.sp.findIndex((_,j)=>{const t=pos(j);return t[0]===r+d[0]&&t[1]===q+d[1]});if(j>=0){c.tabIndex=-1;$('c'+j).tabIndex=0;$('c'+j).focus()}return}
  if(ov||e.ctrlKey||e.metaKey||e.altKey||e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  const ctl=e.target.closest&&e.target.closest('button,a,summary,.cell'),hit=s=>{const b=$('acts').querySelector(s);if(b){e.preventDefault();b.click()}};
- if(e.code==='KeyR'||e.key==='r'||e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
+ if(e.repeat)return;if(e.code==='KeyR'||e.key==='r')hit('[data-act=roll],[data-act=jroll]');else if(e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
 EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();else if(k&&/^deed\d+$/.test(k))showSpace(+k.slice(4))}); // keep an open My properties dialog in step with the turn (buttons enable when your turn comes)
 // full-screen button: hide where the browser (or an embedding frame) doesn't allow it
 {const f=$('fsb');if(f&&!document.fullscreenEnabled)f.hidden=true;document.addEventListener('fullscreenchange',()=>{if(f)f.setAttribute('aria-pressed',!!document.fullscreenElement)})}

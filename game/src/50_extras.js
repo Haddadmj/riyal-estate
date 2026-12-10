@@ -72,9 +72,9 @@ function showSummary(win,quiet){
   <div class="mb sm-mb"><button data-act="xrematch">${T('Rematch','مباراة جديدة بنفس اللاعبين')}</button><button class="alt" data-act="newgame">${T('New game','لعبة جديدة')}</button><button class="alt" data-act="close">${T('Close','إغلاق')}</button></div>`,'summary');$('mod').scrollTop=0}
 const winner=()=>S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];
 EXT_ACTS.push(x=>{if(x!=='xresults'||!S||!S.over)return false;const w=winner();if(w)showSummary(w,1);return true});
-function rematch(){
+function rematch(){if(NET.on){showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.');return} // same as New game in a room
  const cfg=S.pl.map(p=>({n:p.n,cpu:p.cpu,lvl:p.cpu?p.lvl:undefined,dev:p.dev||null,k:Math.max(0,PCOL.indexOf(p.col)),t:p.tok}));
- S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;close();
+ S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;setActive('spg-state');close();
  say(`Rematch! ${nm(P())} goes first.`,`مباراة جديدة! يبدأ ${nm(P())}.`);busy=false;go()}
 
 // ---- saved-game slots ----
@@ -109,17 +109,18 @@ function slotLoad(key){let s=null;try{s=JSON.parse(localStorage.getItem(key)||'n
  setActive(key);syncVis();UNDO=null;busy=false;close();say(`Loaded saved game.`,`تم تحميل اللعبة المحفوظة.`);go()}
 function slotTouch(){if(SAVE_KEY==='spg-state'||!S)return;const list=slots(),s=list.find(x=>x.key===SAVE_KEY);if(!s)return;
  s.round=S.round;s.updated=Date.now();s.players=S.pl.map(p=>p.n).join(', ');setSlots(list)}
+const toAuto=()=>{setActive('spg-state');let s=null;try{s=JSON.parse(localStorage.getItem('spg-state')||'null')}catch(e){}
+ if(s&&s.pl){S=s;S.trade=null;syncVis();UNDO=null;busy=false;close();go();return true}return false};
 EXT_ACTS.push((x)=>{
  if(x==='xrematch'){rematch();return true}
  if(x==='xsaves'){svConfirm=null;showSaves();return true}
  if(x==='xssave'){slotSave();return true}
- if(x==='xsauto'){setActive('spg-state');let s=null;try{s=JSON.parse(localStorage.getItem('spg-state')||'null')}catch(e){}
-  if(s&&s.pl){S=s;S.trade=null;syncVis();UNDO=null;busy=false;close();go()}else showSaves();return true}
+ if(x==='xsauto'){if(!toAuto())showSaves();return true}
  if(x==='xsdelno'){svConfirm=null;showSaves();return true}
  if(x.startsWith('xsload:')){slotLoad(x.slice(7));return true}
  if(x.startsWith('xsdel:')){svConfirm=x.slice(6);showSaves();return true}
  if(x.startsWith('xsdelok:')){const k=x.slice(8);try{localStorage.removeItem(k)}catch(e){}setSlots(slots().filter(s=>s.key!==k));
-  if(SAVE_KEY===k){setActive('spg-state');save()}svConfirm=null;showSaves();return true}
+  svConfirm=null;if(SAVE_KEY===k&&toAuto())return true;showSaves();return true}
  if(x==='xzoom'){zoomOn=!zoomOn;try{localStorage.setItem('spg-zoom',zoomOn?'1':'0')}catch(e){}applyZoom();return true}
  return false});
 

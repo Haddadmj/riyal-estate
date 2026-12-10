@@ -2,9 +2,12 @@
 (function(){
  if(window.claude&&window.claude.use)return;
  const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
- let ws=null,open=false,nid=1,gen=0;const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
+ let ws=null,open=false,nid=1,gen=0;
+ // device id (public, read by the game as DEV) + secret token that proves it to the server; same id format as the game's own
+ const ls=(k,f)=>{try{let v=localStorage.getItem(k);if(!v){v=f();localStorage.setItem(k,v)}return v}catch(e){return null}};
+ const dev=ls('spg-dev',()=>Math.random().toString(36).slice(2,10)),tok=ls('spg-tok',()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''));const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
  function connect(){ws=new WebSocket(url);
-  ws.onopen=()=>{open=true;gen++;for(const [id,s] of subs)raw({t:s.kind,id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
+  ws.onopen=()=>{open=true;gen++;if(dev&&tok)raw({t:'hello',id:nid++,dev,tok});for(const [id,s] of subs)raw({t:s.kind,id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
   ws.onclose=()=>{open=false;for(const [,p] of pending)p.rej({code:'unavailable'});pending.clear();queue.length=0;  // rejected requests are not sent later; subs/rooms are re-sent on open
   setTimeout(connect,1500)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}

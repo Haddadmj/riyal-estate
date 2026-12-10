@@ -239,9 +239,12 @@ main.table.zm #acts:empty{display:none}main.table.zm~.bstrip .zbtn{position:fixe
 (function(){
  if(window.claude&&window.claude.use)return;
  const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
- let ws=null,open=false,nid=1,gen=0;const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
+ let ws=null,open=false,nid=1,gen=0;
+ // device id (public, read by the game as DEV) + secret token that proves it to the server; same id format as the game's own
+ const ls=(k,f)=>{try{let v=localStorage.getItem(k);if(!v){v=f();localStorage.setItem(k,v)}return v}catch(e){return null}};
+ const dev=ls('spg-dev',()=>Math.random().toString(36).slice(2,10)),tok=ls('spg-tok',()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''));const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
  function connect(){ws=new WebSocket(url);
-  ws.onopen=()=>{open=true;gen++;for(const [id,s] of subs)raw({t:s.kind,id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
+  ws.onopen=()=>{open=true;gen++;if(dev&&tok)raw({t:'hello',id:nid++,dev,tok});for(const [id,s] of subs)raw({t:s.kind,id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
   ws.onclose=()=>{open=false;for(const [,p] of pending)p.rej({code:'unavailable'});pending.clear();queue.length=0;  // rejected requests are not sent later; subs/rooms are re-sent on open
   setTimeout(connect,1500)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
@@ -452,7 +455,7 @@ function cpuRaise(pid,need){const p=S.pl[pid],inSet=i=>D.sp[i].t==='p'&&mono(pid
  const m=S.own.map((o,i)=>canMort(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>inSet(x)-inSet(y)||D.sp[x].price-D.sp[y].price);if(m.length&&!inSet(m[0])){mort(m[0]);continue}
  const s=S.own.map((o,i)=>canSell(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>S.h[y]-S.h[x]);if(s.length){sell(s[0]);continue}
  if(!m.length)break;mort(m[0])}}
-function cpuAct(){busy=false;const p=P();if(!p.cpu||S.over)return;
+function cpuAct(){busy=false;if(!S||ANIM.on)return;const p=P();if(!p.cpu||S.over)return;
  if(S.trade||S.ph==='auction')return;if(S.ph==='roll'){if(cpuTradeTurn())return;cpuBuild(S.cur);if(p.jail){if(p.free.length)return leaveJail('card');if(p.cash>=lv(p).jailPay&&S.round<=12)return leaveJail('pay')}return roll()}
  if(S.ph==='buy'){const s=D.sp[S.offer],L=lv(p);if(p.cash-s.price>=(rl().auc?L.keep:L.keep/2)&&Math.random()>=L.skip)return buy();return skip()}  // no auctions: no second chance at a lower price, so keep a smaller reserve
  if(S.ph==='card')return cpuCard();
@@ -580,7 +583,7 @@ function aucNext(){const A=S.auc;if(!A)return;
  if(A.in.length&&aucBidder()===A.lead)A.turn++;  // safety: the leader never bids against themself
  go()}
 function aucSchedule(){const A=S.auc;if(!A||aucTimer||aucOver()||!NET.runsCpu())return;const pid=aucBidder();if(!S.pl[pid].cpu)return;
- aucTimer=setTimeout(()=>{aucTimer=null;if(!S.auc||aucBidder()!==pid)return;aucAct(pid,cpuBidStep(pid))},pace(humans()?650:220))}
+ aucTimer=setTimeout(()=>{aucTimer=null;if(!S.auc||aucBidder()!==pid||!S.pl[pid].cpu)return;aucAct(pid,cpuBidStep(pid))},pace(humans()?650:220))}
 function cpuBidStep(pid){const A=S.auc,q=S.pl[pid];let max=Math.min(A.val[pid]??aucValue(pid,A.i),q.cash-80);
  for(const st of [100,50,10]){const nb=A.bid+st;if(nb<=max&&(st===10||nb<=max*(st===100?.7:.85)))return st}return 0}
 function aucEnd(){const A=S.auc,s=D.sp[A.i];clearTimeout(aucTimer);aucTimer=null;
@@ -617,9 +620,12 @@ function cpuEval(pid,t){const after=ownAfter(t),isTo=pid===t.to;
  const gain=recvIds.reduce((s,i)=>s+propVal(pid,i,true,after),0)+cashIn,lose=giveIds.reduce((s,i)=>s+propVal(pid,i,false,after),0)+cashOut+fee;
  if((cashOut>0||fee>0)&&S.pl[pid].cash-cashOut+cashIn-fee<50)return{ok:false,why:['That would leave me short of cash.','هذا سيتركني بلا نقد كافٍ.']};
  if(giveIds.some(i=>D.sp[i].t==='p'&&ownsIn(pid,D.sp[i].g)>=2)&&gain<lose*1.1)return{ok:false,why:['That breaks up a colour set I\'m building.','هذا يفكّك مجموعة أبنيها.']};
- if(gain-lose>=lose*(({easy:0,normal:0.1,hard:0.25}[L]??0.1)+Math.random()*.15))return{ok:true}; // random margin: no exact accept price to find
+ if(gain-lose>=lose*(({easy:0,normal:0.1,hard:0.25}[L]??0.1)+(Math.sin(pid*12.9898+S.round*78.233)*43758.5453%1+1)%1*.15))return{ok:true}; // hidden margin, fixed per computer per round: resending a declined offer can't roll a yes
  return{ok:false,why:['Not enough value for me.','العرض غير كافٍ بالنسبة لي.']}}
+const liq=ids=>ids.reduce((s,i)=>s+(S.m[i]?0:D.sp[i].price/2),0); // what the lands would raise (as in worth())
 function tradeValid(t){const a1=S.pl[t.from],b1=S.pl[t.to];if(!a1||!b1||a1.out||b1.out)return false;
+ // a player in debt may only trade if it doesn't lower what they can raise, so they can't gift it all away from the creditor
+ if(S.ph==='debt'&&(t.from===S.cur?t.cashGet-t.cashGive-mfee(t.get)+liq(t.get)-liq(t.give):t.to===S.cur?t.cashGive-t.cashGet-mfee(t.give)+liq(t.give)-liq(t.get):0)<0)return false;
  return t.give.every(i=>tradable(t.from,i))&&t.get.every(i=>tradable(t.to,i))&&a1.cash>=t.cashGive&&b1.cash>=t.cashGet
   &&a1.cash-t.cashGive+t.cashGet>=mfee(t.get)&&b1.cash-t.cashGet+t.cashGive>=mfee(t.give)}
 const listNames=(ids,ar)=>ids.length?ids.map(i=>ar?D.sp[i].ar:D.sp[i].en).join(ar?'، ':', '):'';
@@ -630,7 +636,7 @@ function feeLine(t){const fa=mfee(t.get),fb=mfee(t.give);if(!fa&&!fb)return '';
  const one=(pid,f)=>f?T(`${nm(S.pl[pid])} pays ${sr(f)}`,`${nm(S.pl[pid])} يدفع ${sa(f)}`):'';
  return `<p class="meta"><b>${T('Mortgage fee (10% to the bank)','رسوم الرهن (١٠٪ للبنك)')}:</b> ${[one(t.from,fa),one(t.to,fb)].filter(Boolean).join(' · ')}</p>`}
 function applyTrade(t){const fa=mfee(t.get),fb=mfee(t.give);t.give.forEach(i=>S.own[i]=t.to);t.get.forEach(i=>S.own[i]=t.from);
- S.pl[t.from].cash+=t.cashGet-t.cashGive-fa;S.pl[t.to].cash+=t.cashGive-t.cashGet-fb;sfx('coin');st_(t.from,'trades');st_(t.to,'trades');
+ S.pl[t.from].cash+=t.cashGet-t.cashGive-fa;S.pl[t.to].cash+=t.cashGive-t.cashGet-fb;UNDO=null;sfx('coin');st_(t.from,'trades');st_(t.to,'trades');
  const [en,ar]=tradeText(t);say('Trade done: '+en,'تمّت الصفقة: '+ar);
  if(fa||fb)say(`Mortgage fees paid to the bank: ${[fa?nm(S.pl[t.from])+' '+sr(fa):'',fb?nm(S.pl[t.to])+' '+sr(fb):''].filter(Boolean).join(', ')}.`,`رسوم رهن مدفوعة للبنك: ${[fa?nm(S.pl[t.from])+' '+sa(fa):'',fb?nm(S.pl[t.to])+' '+sa(fb):''].filter(Boolean).join('، ')}.`)}
 function transfer(i,from,to,price){applyTrade({from:to,to:from,give:[],get:[i],cashGive:price,cashGet:0})}
@@ -666,14 +672,15 @@ function showTrade(){const t=S.trade;if(!t)return;const A=S.pl[t.from],B=S.pl[t.
 let TB=null;
 const canTradeNow=()=>S&&!S.over&&!P().cpu&&NET.mine(S.cur)&&['roll','end','debt'].includes(S.ph)&&!S.trade&&!S.auc;
 // builder still usable? (a counter-offer is built by the player who received the offer, possibly off-turn)
-const builderOk=()=>TB&&S&&!S.over&&!S.trade&&!S.auc&&!S.pl[TB.from].out&&!S.pl[TB.from].cpu&&NET.mine(TB.from)&&(TB.from!==S.cur||['roll','end','debt'].includes(S.ph));
+const builderOk=()=>TB&&S&&!S.over&&(TB.counter?S.trade&&S.trade.ctr:!S.trade)&&!S.auc&&!S.pl[TB.from].out&&!S.pl[TB.from].cpu&&NET.mine(TB.from)&&(TB.from!==S.cur||['roll','end','debt'].includes(S.ph));
+const ctrTB=t=>({from:t.to,to:t.from,give:new Set(t.get),get:new Set(t.give),cg:t.cashGet,ct:t.cashGive,counter:true}); // counter-offer starts from the offer, sides swapped
 function openBuilder(partner,getIds){const me=S.cur;const others=S.pl.map((q,k)=>k).filter(k=>k!==me&&!S.pl[k].out);if(!others.length)return;
  TB={from:me,to:others.includes(partner)?partner:others[0],give:new Set(),get:new Set(getIds||[]),cg:0,ct:0};showBuilder()}
 function showBuilder(){const me=TB.from,P0=S.pl[me],Q=S.pl[TB.to];
  const others=TB.counter?[TB.to]:S.pl.map((q,k)=>k).filter(k=>k!==me&&!S.pl[k].out);
  const rows=(pid,set,pre)=>{const ids=S.own.map((o,i)=>tradable(pid,i)?i:-1).filter(i=>i>=0);
   return ids.length?ids.map(i=>`<button class="tb-p" data-act="${pre}${i}" aria-pressed="${set.has(i)}"><span class="sw" style="background:${D.sp[i].color||'#333'}"></span><span>${D.sp[i].en} <span class="ar">${D.sp[i].ar}</span><small>${M(D.sp[i].price)}${S.m[i]?' · '+T('mortgaged','مرهون'):''}</small></span></button>`).join(''):`<p class="meta">${T('No tradable properties.','لا عقارات قابلة للتبادل.')}</p>`};
- const cash=(side,v,max)=>`<div class="tb-cash"><b>${T('Cash','نقد')}: ${M(v)}</b>${[-100,-50,-10,10,50,100].map(d=>`<button data-act="trc${side}${d}" ${v+d<0||v+d>max?'disabled':''}>${d>0?'+':''}${d}</button>`).join('')}</div>`;
+ const cash=(side,v,max)=>`<div class="tb-cash"><b>${T('Cash','نقد')}</b><input type="number" inputmode="numeric" min="0" max="${max}" step="10" value="${v}" data-cash="${side}" aria-label="Cash amount · مبلغ النقد" style="width:6.5em">${[-100,-50,-10,10,50,100].map(d=>`<button data-act="trc${side}${d}" ${v+d<0||v+d>max?'disabled':''}>${d>0?'+':''}${d}</button>`).join('')}</div>`;
  const empty=!TB.give.size&&!TB.get.size&&!TB.cg&&!TB.ct,fl=feeLine({from:me,to:TB.to,give:[...TB.give],get:[...TB.get]});
  open(`<h3>${TB.counter?T('Counter-offer','عرض مضاد'):T('Propose a trade','اقترح صفقة')}</h3>${TB.counter?`<p class="meta">${T(`Edit the deal, then send it back to ${nm(Q)}.`,`عدّل الصفقة ثم أرسلها إلى ${nm(Q)}.`)}</p>`:''}
  <p class="meta">${T('Trade with','التبادل مع')}</p><div class="mb">${others.map(k=>`<button class="tgl" data-act="trp${k}" aria-pressed="${k===TB.to}">${nm(S.pl[k])}</button>`).join('')}</div>
@@ -692,9 +699,8 @@ EXT_ACTS.push((x,b)=>{
  if(x==='tcancel'&&S.trade){const t=S.trade;if(S.pl[t.from].cpu||!NET.mine(t.from))return true;S.trade=null;close();say(`${nm(S.pl[t.from])} withdrew the trade offer.`,`${nm(S.pl[t.from])} سحب عرض التبادل.`);busy=false;go();return true}
  if(x==='tyes'&&S.trade){const t=S.trade;S.trade=null;close();if(tradeValid(t))applyTrade(t);else say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');busy=false;go();return true}
  if(x==='tno'&&S.trade){const t=S.trade;S.trade=null;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4;close();say(`${nm(S.pl[t.to])} declined the trade.`,`${nm(S.pl[t.to])} رفض الصفقة.`);busy=false;go();return true}
- if(x==='tcounter'&&S.trade){const t=S.trade;S.trade=null;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4;close();
-  say(`${nm(S.pl[t.to])} is making a counter-offer.`,`${nm(S.pl[t.to])} يقدّم عرضًا مضادًا.`);busy=false;go();
-  TB={from:t.to,to:t.from,give:new Set(t.get),get:new Set(t.give),cg:t.cashGet,ct:t.cashGive,counter:true};showBuilder();return true}
+ if(x==='tcounter'&&S.trade){const t=S.trade;if(t.ctr)return true;t.ctr=1;if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+4; // the offer stays open while it is countered, so the game waits
+  say(`${nm(S.pl[t.to])} is making a counter-offer.`,`${nm(S.pl[t.to])} يقدّم عرضًا مضادًا.`);TB=ctrTB(t);busy=false;go();return true}
  // builder
  if(x==='trade'){if(canTradeNow())openBuilder();return true}
  if(/^offer\d+$/.test(x)){const i=+x.slice(5);if(canTradeNow()&&S.own[i]>=0&&S.own[i]!==S.cur)openBuilder(S.own[i],tradable(S.own[i],i)?[i]:[]);return true}
@@ -703,9 +709,10 @@ EXT_ACTS.push((x,b)=>{
  if(m=x.match(/^trp(\d+)$/)){if(TB.counter)return true;TB={from:TB.from,to:+m[1],give:TB.give,get:new Set(),cg:TB.cg,ct:0};sfx('click');showBuilder();return true}
  if(m=x.match(/^tr([gt])(\d+)$/)){const set=m[1]==='g'?TB.give:TB.get,i=+m[2];set.has(i)?set.delete(i):set.add(i);showBuilder();return true}
  if(m=x.match(/^trc([gt])(-?\d+)$/)){const d=+m[2];if(m[1]==='g')TB.cg=Math.max(0,Math.min(S.pl[TB.from].cash,TB.cg+d));else TB.ct=Math.max(0,Math.min(S.pl[TB.to].cash,TB.ct+d));showBuilder();return true}
- if(x==='trx'){TB=null;close();render();return true}
- if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};TB=null;close();
-  if(!proposeTrade(t))go();return true}
+ if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;
+  S.trade=null;say(`${nm(c)} declined the trade.`,`${nm(c)} رفض الصفقة.`);busy=false;go();return true}
+ if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(TB.counter)S.trade=null;TB=null;close();busy=false;
+  if(!tradeValid(t))say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');if(!proposeTrade(t))go();return true}
  return false});
 
 EXT_RENDER.push(()=>{if(!S)return;const k=$('ov').dataset.k;
@@ -713,13 +720,20 @@ EXT_RENDER.push(()=>{if(!S)return;const k=$('ov').dataset.k;
  if(k==='trade'&&!S.trade){trSig='';close()}
  if(k==='tradeb'&&!builderOk()){TB=null;close()}
  if(S.ph==='auction'&&S.auc){const A=S.auc;if(k!=='auction'||aucSig!==JSON.stringify([A.i,A.bid,A.lead,A.in,A.turn]))showAuc();aucSchedule();return}
- if(S.trade){const t=S.trade;if(k!=='trade'||trSig!==JSON.stringify(t))showTrade();
+ if(S.trade){const t=S.trade;
+  if(t.ctr&&!S.pl[t.to].cpu&&NET.mine(t.to)){if(!TB)TB=ctrTB(t);if($('ov').dataset.k!=='tradeb')showBuilder()} // the counter window can't be lost: it comes back until sent or cancelled
+  else if(k!=='trade'||trSig!==JSON.stringify(t))showTrade();
   if(S.pl[t.to]&&S.pl[t.to].cpu&&NET.runsCpu()&&!cpuRespT)cpuRespT=setTimeout(()=>{cpuRespT=null;const t2=S.trade;if(!t2||!S.pl[t2.to].cpu)return;
    const r=cpuEval(t2.to,t2);S.trade=null;if(r.ok&&tradeValid(t2))applyTrade(t2);else{if(t2.cpuInit)S.decl[t2.from+'-'+t2.key]=S.round+4;say(`${nm(S.pl[t2.to])} declined the trade: ${r.why?r.why[0]:'not possible.'}`,`${nm(S.pl[t2.to])} رفض الصفقة: ${r.why?r.why[1]:'غير ممكنة.'}`)}
    close();busy=false;go()},pace(600))}});
 let cpuRespT=null;
+// typed cash amount: update the draft without redrawing, so the next click (e.g. Propose) still lands
+document.addEventListener('input',e=>{const i=e.target.closest&&e.target.closest('[data-cash]');if(!i||!TB||!S)return;
+ const g=i.dataset.cash==='g',v=Math.max(0,Math.min(S.pl[g?TB.from:TB.to].cash,Math.floor(+i.value||0)));if(g)TB.cg=v;else TB.ct=v;
+ const b=document.querySelector('[data-act="trgo"]');if(b)b.disabled=!TB.give.size&&!TB.get.size&&!TB.cg&&!TB.ct});
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('[data-cash]')&&TB&&S)e.target.value=e.target.dataset.cash==='g'?TB.cg:TB.ct});
 // keep auction / trade answers from being dismissed with Escape
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&['auction','trade'].includes($('ov').dataset.k))e.stopImmediatePropagation()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(['auction','trade'].includes($('ov').dataset.k)||$('ov').dataset.k==='tradeb'&&TB&&TB.counter))e.stopImmediatePropagation()},true);
 
 // ---------- drawing ----------
 function pos(i){if(i<=10)return[10,10-i,0];if(i<=20)return[20-i,0,90];if(i<=30)return[0,i-20,180];return[i-30,10,270]}
@@ -792,7 +806,7 @@ function render(){
  }
  if(S.over)ac=btn('xresults','Game results','نتائج اللعبة')+btn('newgame','New game','لعبة جديدة','alt'); // reopen the summary after closing it
  {const ae=document.activeElement;if($('acts').contains(ae))ACTF=ae.dataset.act;else if(ae&&ae!==document.body)ACTF=null;
-  $('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
+  if($('acts')._h!==ac){$('acts')._h=ac;$('acts')._t=performance.now()}$('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
@@ -833,7 +847,7 @@ function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
   <div class="df">${s.house?T(`Houses ${sr(s.house)} each · Hotel ${sr(s.house)} + 4 houses`,`المنزل ${sa(s.house)} · الفندق ${sa(s.house)} + ٤ منازل`)+'<br>':''}
   <b>${T('Price '+sr(s.price)+' · Mortgage '+sr(s.price/2),'السعر '+sa(s.price)+' · الرهن '+sa(s.price/2))}</b><br>${st}</div></div>`}
 function showSpace(i){const s=D.sp[i];
- if(['p','st','ut'].includes(s.t)){const o=S?S.own[i]:-1,can=S&&!S.over&&!P().cpu&&o>=0&&o!==S.cur&&!S.pl[o].out&&['roll','end'].includes(S.ph)&&!(s.t==='p'&&grp(s.g).some(j=>S.h[j]));
+ if(['p','st','ut'].includes(s.t)){const o=S?S.own[i]:-1,can=canTradeNow()&&o>=0&&o!==S.cur&&!S.pl[o].out&&!(s.t==='p'&&grp(s.g).some(j=>S.h[j]));
   const g=S&&!S.over&&o>=0?mgrCtx():null,mineHere=g&&o===g.pid&&!g.p.cpu; // your own property: manage it right from the deed
   const mg=mineHere?`<div class="mcard sp-mg"><div class="bt">${mgrBtns(i,g.pid,g.p,g.ok)}</div>${g.ok?'':`<p class="meta" style="padding:0 10px 8px">${T('Build, sell or mortgage on your turn.','ابنِ أو بِع أو ارهن في دورك.')}</p>`}</div>`:'';
   return open(deedHTML(i)+mg+`<div class="mb">${can?`<button data-act="offer${i}">${T('Make an offer','قدّم عرضًا')}</button>`:''}<button class="alt" data-act="close">${T('Close','إغلاق')}</button></div>`,'deed'+i)}
@@ -860,7 +874,7 @@ function showManage(){if(!S)return;
   const b=mgrBtns(i,pid,p,ok);
   return `<div class="mcard ${S.m[i]?'m':''}"><div class="mh" style="background:${s.color||'#2b2b2b'};color:${s.t==='p'&&s.light?'#222':'#fff'}"><b>${s.en}</b><span class="ar">${s.ar}</span></div><div class="mi"><span>${st}</span><span class="rent">${rent}</span></div><div class="bt">${b}</div></div>`}).join('');
  open(`<h3>${T(nm(p)+' — properties','عقارات '+nm(p))}</h3><p class="meta">${T('Cash','النقد')}: <b>${M(p.cash)}</b>${S.debt?' · '+T('Owes','عليه')+' '+M(S.debt.amt):''}</p>${rows?`<div class="mgrid">${rows}</div>`:`<p>${p.cpu?T('Computer players manage their own properties.','الكمبيوتر يدير عقاراته بنفسه.'):T('No properties yet — buy some!','لا توجد عقارات بعد — اشترِ بعضها!')}</p>`}
-  ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${T('Build houses on any site of a full colour set, in any order. A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب. الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
+  ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${rl().ev?T('Build houses on a full colour set evenly: each new house goes on a site with the fewest.','ابنِ منازل على المجموعة الكاملة بالتساوي: كل منزل جديد على الأرض الأقل منازل.'):T('Build houses on any site of a full colour set, in any order.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب.')} ${T('A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
 let setup,limit;
 // presets: built-in ones plus your own (saved in this browser). Seats: cpu=false is a person (pass-and-play locally, a friend seat online; seat 0 is always you online).
@@ -934,6 +948,7 @@ document.addEventListener('click',e=>{
  SFX.unlock();if(e.target===$('ov')&&!['card','setup','trade','auction','home'].includes($('ov').dataset.k)){if($('ov').dataset.k==='tradeb')TB=null;close();return render()} // click on the dimmed backdrop closes non-blocking dialogs
  const c=e.target.closest('.cell');if(c&&!e.target.closest('button')){showSpace(+c.dataset.i);return}
  const b=e.target.closest('[data-act],[data-lang]');if(!b)return;
+ if(b.closest('#acts')&&(e.detail>1||performance.now()-($('acts')._t||0)<300))return; // a double-click must not land on the button that replaced the one clicked
  if(b.dataset.lang){lang=b.dataset.lang;try{localStorage.setItem('spg-lang',lang)}catch(_){}render();return}
   let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
  const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
@@ -942,7 +957,7 @@ document.addEventListener('click',e=>{
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
  if(x==='spd'){SPEEDF=SPEEDF<1?1:0.45;try{localStorage.setItem('spg-speed',SPEEDF)}catch(_){}return render()}
  if(x==='undo'&&UNDO&&S&&!P().cpu&&!ANIM.on){S=JSON.parse(UNDO);UNDO=null;syncVis();close();return go()}
- if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno'].includes(x)||x.startsWith('au'))UNDO=null;
+ if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno','trgo'].includes(x)||x.startsWith('au')||x.startsWith('offer'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
  if(/^hr(c\d+|jp|go2|auc|jr|ev)$/.test(x)){const k=x.slice(2);if(k[0]==='c')HR.cash=+k.slice(1);else HR[k]=!HR[k];if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
  if(x==='home')return showHome();if(x==='shuf'){SHUF=!SHUF;if($('ov').dataset.k==='online'){netReadCfg();return showOnline()}readNames();return showSetup()}
@@ -964,7 +979,7 @@ document.addEventListener('click',e=>{
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
- if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
+ if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);
@@ -983,7 +998,7 @@ document.addEventListener('click',e=>{
   if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
   go();return ok_==='manage'?showManage():showSpace(i)}
 });
-document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&$('ov').dataset.k!=='card'&&$('ov').dataset.k!=='setup'&&$('ov').dataset.k!=='trade')close();
+document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&!['card','setup','trade','home'].includes($('ov').dataset.k))close();
  if(e.key==='Tab'&&ov){const f=[...$('mod').querySelectorAll('button:not([disabled]),input,select,textarea,a[href]')],i=f.indexOf(document.activeElement); // keep Tab inside the dialog
   if(f.length&&(e.shiftKey?i<=0:i<0||i===f.length-1)){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}return}
  const c=e.target.classList&&e.target.classList.contains('cell')?e.target:null;
@@ -992,7 +1007,7 @@ document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('sho
   const j=D.sp.findIndex((_,j)=>{const t=pos(j);return t[0]===r+d[0]&&t[1]===q+d[1]});if(j>=0){c.tabIndex=-1;$('c'+j).tabIndex=0;$('c'+j).focus()}return}
  if(ov||e.ctrlKey||e.metaKey||e.altKey||e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  const ctl=e.target.closest&&e.target.closest('button,a,summary,.cell'),hit=s=>{const b=$('acts').querySelector(s);if(b){e.preventDefault();b.click()}};
- if(e.code==='KeyR'||e.key==='r'||e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
+ if(e.repeat)return;if(e.code==='KeyR'||e.key==='r')hit('[data-act=roll],[data-act=jroll]');else if(e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
 EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();else if(k&&/^deed\d+$/.test(k))showSpace(+k.slice(4))}); // keep an open My properties dialog in step with the turn (buttons enable when your turn comes)
 // full-screen button: hide where the browser (or an embedding frame) doesn't allow it
 {const f=$('fsb');if(f&&!document.fullscreenEnabled)f.hidden=true;document.addEventListener('fullscreenchange',()=>{if(f)f.setAttribute('aria-pressed',!!document.fullscreenElement)})}
@@ -1003,7 +1018,7 @@ EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();e
 {const d=$('logbox');if(d){try{if(localStorage.getItem('spg-log')==='0')d.open=false}catch(_){}d.addEventListener('toggle',()=>{try{localStorage.setItem('spg-log',d.open?'1':'0')}catch(_){}})}}
 
 // ---------- animation layer: dice tumble, token hops, money fly/float, card flip, pacing ----------
-let VIS=[],DISPC=[],DOUT=[],UNDO=null;const ANIM={on:false,again:false};let UIQ={dice:false,path:[],tx:[]};
+let CPUT=0,VIS=[],DISPC=[],DOUT=[],UNDO=null;const ANIM={on:false,again:false};let UIQ={dice:false,path:[],tx:[]};
 try{SPEEDF=+localStorage.getItem('spg-speed')||1}catch(e){}
 function syncVis(){VIS=S?S.pl.map(p=>p.pos):[];DISPC=S?S.pl.map(p=>p.cash):[];DOUT=S?S.pl.map(p=>p.out):[];UIQ={dice:false,path:[],tx:[]}}
 function fxDice(){UIQ.dice=true}
@@ -1025,8 +1040,8 @@ async function tumble(){SFX.play('dice');const d0=$('d0'),d1=$('d1');[d0,d1].for
  [d0,d1].forEach(e=>e&&e.classList.remove('tum'));if(d0)d0.innerHTML=dieHTML(S.dice[0]);if(d1)d1.innerHTML=dieHTML(S.dice[1]);await sleep(pace(220))}
 async function walk(pid,pos,mode){
  if(mode==='t'||reduced()){VIS[pid]=pos;drawTokens(pid);if(mode==='t')SFX.play('jail');await sleep(pace(450));return}
- const dir=mode==='b'?-1:1,dist=((pos-VIS[pid])*dir+40)%40,dt=dist>14?80:150;
- for(let g=0;VIS[pid]!==pos&&g<45;g++){VIS[pid]=(VIS[pid]+dir+40)%40;drawTokens(pid);SFX.play('step');if(!VIS[pid]&&dir>0){const g0=$('c0');g0.classList.remove('gop');void g0.offsetWidth;g0.classList.add('gop');SFX.play('coin')}await sleep(pace(dt))}
+ const s0=S,dir=mode==='b'?-1:1,dist=((pos-VIS[pid])*dir+40)%40,dt=dist>14?80:150;
+ for(let g=0;VIS[pid]!==pos&&g<45&&S===s0;g++){VIS[pid]=(VIS[pid]+dir+40)%40;drawTokens(pid);SFX.play('step');if(!VIS[pid]&&dir>0){const g0=$('c0');g0.classList.remove('gop');void g0.offsetWidth;g0.classList.add('gop');SFX.play('coin')}await sleep(pace(dt))}
  await sleep(pace(260))}
 function anchor(k){if(k===-1||k==='all'||k==null)return document.querySelector('.center');
  return document.querySelector(`#tk${VIS[k]} [data-k="${k}"]`)||$('c'+VIS[k])}
@@ -1069,7 +1084,7 @@ async function animate(){if(!S)return;if(ANIM.on){ANIM.again=true;return}ANIM.on
   DOUT=S.pl.map(p=>p.out);
  }while(ANIM.again||UIQ.dice||UIQ.path.length)}catch(e){console.error(e)}
  ANIM.on=false;if(ANIM.sp){SPEEDF=ANIM.sp;ANIM.sp=0}setSpd();DISPC=S.pl.map(p=>p.cash);DOUT=S.pl.map(p=>p.out);render();
- if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;setTimeout(cpuAct,pace(S.ph==='roll'?700:950))}}
+ if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
 // card reveal: deck back slides in, then flips to the front
 // win: ~60 riyal notes in the players' colours rain down for ~2 s
 function confetti(){if(reduced()||!S)return;const cols=S.pl.map(p=>p.col);
@@ -1083,11 +1098,11 @@ function cardHTML(k,idx,auto){const c=D[k][idx],col=k==='ch'?'#f08a24':'#1f8a8a'
   ${auto?`<p class="meta" style="text-align:center">${T(nm(P())+' drew a card…',nm(P())+' سحب بطاقة…')}</p>`:`<div class="mb"><button data-act="cardok">${T('OK','حسنًا')}</button></div>`}`}
 function showCard(auto){const {k,idx}=S.pend;open(cardHTML(k,idx,auto),'card');SFX.play('card');
  setTimeout(()=>{const f=document.querySelector('#mod .flip');if(f){f.classList.add('show');SFX.play('flip')}},pace(380))}
-function cpuCard(){showCard(true);setTimeout(()=>{if($('ov').dataset.k==='card')close();if(S.ph==='card')applyCard()},pace(2300))}
+function cpuCard(){showCard(true);const s0=S;setTimeout(()=>{if(S!==s0||ANIM.on)return;if($('ov').dataset.k==='card')close();if(S.ph==='card'&&P().cpu)applyCard()},pace(2300))} // a running animation reschedules cpuAct when it ends
 
 // ---------- online rooms: db doc rooms/<CODE> carries the game, named room spg-<code> carries presence ----------
 const NETX={db:null,room:null,rm:null,code:null,unsubs:[],peers:[],wBusy:false,wPend:false,qAcc:null,lastHostSeen:0,ready:false,
- claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[],sseq:0,gen:0,fb:false,gone:{}};
+ claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[],sseq:0,gen:0,fb:false,gone:{},dsx:[],cl:{}};   // sseq = last seq the server confirmed; dsx = server rolls not yet listed in a write; cl = seat claims by device
 const CAP=async n=>{try{return window.claude&&typeof window.claude.use==='function'?await window.claude.use(n):null}catch(e){return null}};
 (()=>{const m0=NET.mine,r0=NET.runsCpu;  // no moves while a room is still in its lobby
  NET.mine=function(pid){if(this.on&&S&&S.lobby)return false;return m0.call(this,pid)};
@@ -1120,22 +1135,25 @@ function validQ(q){const o={dice:false,path:[],tx:[],ds:[],fb:false};if(!q||type
 const netQ=q=>{const a0=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};a0.dice=a0.dice||q.dice;a0.path=a0.path.concat(q.path||[]);a0.tx=a0.tx.concat(q.tx||[]);
  for(const x of q.ds||[])if(!a0.ds.includes(x))a0.ds.push(x);if(q.fb)a0.fb=1;return NETX.qAcc=a0};
 NET.publish=function(q){if(!this.on||!NETX.db||!S||S.code!==NETX.code)return;
- if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;NETX.sseq=S.seq;   // after undo/rematch the state's seq can be behind the room's: the server refuses an old seq
+ if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;   // after undo/rematch the state's seq can be behind the room's: the server refuses an old seq
  const a0=netQ(q);
  if(q.dice){if(Number.isInteger(S.dseq)){if(!a0.ds.includes(S.dseq))a0.ds.push(S.dseq)}else if(NETX.fb)a0.fb=1}   // server rolls used since the last write (writes coalesce), or "rolled locally, server unreachable"
  NETX.wPend=true;netWrite()};
 async function netWrite(){if(NETX.wBusy)return;NETX.wBusy=true;
  try{while(NETX.wPend&&NET.on&&NETX.db){NETX.wPend=false;const q=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};NETX.qAcc=null;
-  const body={v:1,code:NETX.code,seq:S.seq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};   // the VPS server replaces "from" with the sender's device
-  try{await NETX.db.doc('rooms/'+NETX.code).set(body);NETX.err=''}catch(e){const c=(e&&e.code)||'error';
+  for(const x of NETX.dsx.splice(0))if(!q.ds.includes(x))q.ds.push(x);if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;
+  // base = the server seq this state follows: the server stores it only if that is still its seq (compare-and-swap)
+  const body={v:1,code:NETX.code,seq:S.seq,base:NETX.sseq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};   // the VPS server replaces "from" with the sender's device
+  try{await NETX.db.doc('rooms/'+NETX.code).set(body);NETX.err='';NETX.sseq=Math.max(NETX.sseq,body.seq)}catch(e){const c=(e&&e.code)||'error';
    if(['unavailable','timeout','rate-limited'].includes(c)){await sleep(c==='rate-limited'?3000:400+Math.random()*400);NETX.wPend=true;const n=NETX.qAcc;NETX.qAcc=null;netQ(q);if(n)netQ(n)}   // keep the unsent animations and dice list, older first
-   else if(c==='stale'){NETX.wPend=false;NETX.qAcc=null;   // another device's move got there first: take the room's state instead of diverging
+   else if(c==='stale'){NETX.wPend=false;NETX.dsx.push(...q.ds);   // another device's move got there first: take the room's state instead of diverging
     try{const s2=await NETX.db.doc('rooms/'+NETX.code).get();if(s2.exists)netApply(s2.data(),true)}catch(e2){}}
    else{NETX.err=c;console.warn('room write failed',e)}}
   await sleep(250)}}finally{NETX.wBusy=false}}
 // ---- server dice (VPS shim: room.roll/rollAt): the acting device rolls on the server; everyone else checks S.dice against the server's log ----
 NET.dice=function(){const r=NETX.rm;NETX.fb=!r;if(!this.on||!r||typeof r.roll!=='function')return null;
- return Promise.race([r.roll(S.seq),sleep(4000).then(()=>Promise.reject({code:'timeout'}))]).then(x=>{NETX.dseq=Math.max(NETX.dseq,x.seq);return x},e=>{NETX.fb=true;throw e})};
+ const p=r.roll(S.seq);p.then(x=>NETX.dsx.push(x.seq),()=>{});   // every server roll goes into the next write's ds, even one dropped (stale state, late after the fallback)
+ return Promise.race([p,sleep(4000).then(()=>Promise.reject({code:'timeout'}))]).then(x=>{NETX.dseq=Math.max(NETX.dseq,x.seq);return x},e=>{NETX.fb=true;throw e})};
 // sq = server roll number in the state, q.ds = server rolls the sender used since its last write, cont = no reconnect since the last update (nothing missed)
 async function netCheckDice(sq,d,who,q,cont){const note=(en,ar)=>{NETX.warn.unshift({en,ar});NETX.warn.length=Math.min(NETX.warn.length,5);render()};
  if(!Number.isInteger(sq)&&q.fb)return note(`${who} rolled ${d[0]} + ${d[1]} on their device (server unreachable).`,`${who} رمى ${a(d[0])} + ${a(d[1])} على جهازه (الخادم غير متاح).`);
@@ -1148,15 +1166,16 @@ EXT_RENDER.push(()=>{const l=$('log');if(NET.on&&l&&NETX.warn.length)l.insertAdj
 // ---- receiving ----
 function netApply(body,force){
  if(!body||body.code!==NETX.code||(body.from===DEV&&!force)||!validS(body.S))return;
- const inc=body.S,cur=S,g=NETX.rm&&NETX.rm.link?NETX.rm.link():0,cont=!!g&&g===NETX.gen;NETX.gen=g;NETX.sseq=Math.max(NETX.sseq,inc.seq);
- if(cur&&cur.code===NETX.code&&!force){
-  if(inc.seq<cur.seq)return;
-  if(inc.seq===cur.seq){const owner=cur.pl[actor()],prefer=(owner&&owner.dev===body.from)||body.from===cur.hostDev;
+ const inc=body.S,cur=S,g=NETX.rm&&NETX.rm.link?NETX.rm.link():0,cont=!!g&&g===NETX.gen;NETX.gen=g;
+ if(cur&&cur.code===NETX.code&&!force){   // compare with what the server confirmed, not the local seq: a newer server state wins over unsent local changes
+  if(inc.seq<NETX.sseq)return;
+  if(inc.seq===NETX.sseq){const owner=cur.pl[actor()],prefer=(owner&&owner.dev===body.from)||body.from===cur.hostDev;
    if(!prefer||JSON.stringify(inc)===JSON.stringify(cur))return;console.warn('room: two updates with seq',inc.seq,'— keeping',body.from)}}
+ NETX.sseq=Math.max(NETX.sseq,inc.seq);if(NETX.qAcc)NETX.dsx.push(...NETX.qAcc.ds);NETX.qAcc=null;NETX.wPend=false;   // unsent local changes were based on an older state: dropped (their server rolls still listed)
  const fresh=!cur||cur.code!==NETX.code||cur.pl.length!==inc.pl.length;
  if(!fresh&&!inc.lobby&&NETX.rm&&typeof NETX.rm.rollAt==='function'&&(validQ(body.q).dice||inc.dseq!==cur.dseq||inc.dice+''!==cur.dice+''))netCheckDice(inc.dseq,inc.dice.slice(),nm(inc.pl[inc.cur]),validQ(body.q),cont);
  NET.applying=true;
- try{S=inc;NET.host=S.hostDev===DEV;
+ try{S=inc;NET.host=S.hostDev===DEV;UNDO=null;
   if(fresh)syncVis();else{UIQ=validQ(body.q);if(VIS.length!==S.pl.length)syncVis()}
   const k=$('ov').dataset.k;
   if((k==='auction'&&!S.auc)||(k==='trade'&&!S.trade)||(k==='card'&&S.ph!=='card')||(k==='online'&&!S.lobby))close();
@@ -1166,8 +1185,10 @@ function netApply(body,force){
   if(S.over&&!fresh&&typeof showWin==='function'){const w=S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];if(w&&$('ov').dataset.k!=='win')setTimeout(()=>showWin(w),pace(1200))}
  }finally{NET.applying=false}
  netPresence();netPill()}
-function netClaims(snap){if(!NET.host||!S||S.code!==NETX.code)return;let ch=false;
- for(const c of snap.docChanges()){if(c.type==='removed')continue;const d=c.doc.data()||{},dev=c.doc.id,seat=d.seat;
+// claims are kept while not host, so a device that becomes host later still seats them
+function netClaims(snap){if(snap)for(const c of snap.docChanges())if(c.type!=='removed')NETX.cl[c.doc.id]=c.doc.data()||{};
+ if(!NET.host||!S||S.code!==NETX.code)return;let ch=false;
+ for(const [dev,d] of Object.entries(NETX.cl)){const seat=d.seat;
   if(NETX.claimed[dev+':'+d.at])continue;NETX.claimed[dev+':'+d.at]=1;
   if(S.pl[seat]&&S.pl[seat].dev===dev&&('tok' in d||'col' in d)){if(setLook(seat,d.tok,d.col))ch=true;continue}
   if(!Number.isInteger(seat)||!S.pl[seat]||(S.pl[seat].cpu&&!S.pl[seat].tko)||S.pl.some(p=>p.dev===dev))continue;
@@ -1196,11 +1217,11 @@ setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host
  const here=new Set(NETX.peers.map(p=>p.presence.spg.dev));here.add(DEV);
  const cand=S.pl.find(p=>!p.cpu&&!p.out&&p.dev&&here.has(p.dev));
  if(cand&&cand.dev===DEV){NET.host=true;S.hostDev=DEV;NETX.lastHostSeen=Date.now();
-  say(`The host left — ${nm(cand)}'s device now runs the computer players.`,`غادر المضيف — جهاز ${nm(cand)} يدير الآن لاعبي الكمبيوتر.`);netPresence();go()}},5000);
+  say(`The host left — ${nm(cand)}'s device now runs the computer players.`,`غادر المضيف — جهاز ${nm(cand)} يدير الآن لاعبي الكمبيوتر.`);netPresence();go();netClaims()}},5000);
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
- NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.sseq=0;NETX.gen=0;NETX.gone={};NETX.warn=[];NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
+ NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.sseq=0;NETX.gen=0;NETX.gone={};NETX.warn=[];NETX.dsx=[];NETX.cl={};NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
  SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
@@ -1281,7 +1302,9 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  let m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
  m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;showOnline();return true}
- if(x==='netcreate'){netReadCfg();(async()=>{const code=netCode(),cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));
+ if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
+  for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
+  const cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));
   try{localStorage.setItem('spg-name',NETX.cfg[0].n)}catch(e){}
   S=newState(cfg,NETX.lim,HR);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
   say(`Room ${code} created — waiting for players.`,`أُنشئت الغرفة ${code} — بانتظار اللاعبين.`);
@@ -1291,7 +1314,7 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
   (async()=>{if(er)er.innerHTML=T('Joining…','جارٍ الانضمام…');const db=NETX.db||await CAP('db');NETX.db=db;
    let snap=null;try{snap=db&&await db.doc('rooms/'+code).get()}catch(e){}
    if(!snap||!snap.exists||!validS((snap.data()||{}).S)){const e2=$('nerr');if(e2)e2.innerHTML=T('Room not found — check the code.','لم يتم العثور على الغرفة — تحقق من الرمز.');return}
-   NET.host=false;S=null;await netConnect(code,false);netApply(snap.data(),true);showLobby();
+   NET.host=false;S=null;await netConnect(code,false);if(!S||snap.data().S.seq>=S.seq)netApply(snap.data(),true);showLobby();   // the live subscription may already have a newer state
    if(S&&!S.pl.some(p=>p.dev===DEV)){const me=p=>!!name&&p.n.toLowerCase()===name.toLowerCase(),os=S.lobby?S.pl.filter(p=>!p.cpu&&!p.dev):[],
      pick=S.pl.find(p=>away(p)&&me(p))||os.find(me)||(os.length===1?os[0]:null)||(name?os.find(p=>dflt(p.n)):null);if(pick)netClaim(S.pl.indexOf(pick),name)}})();return true}
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
@@ -1317,7 +1340,7 @@ async function netLook(tok,col){const k=S?S.pl.findIndex(p=>p.dev===DEV):-1;if(k
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat:k,tok:tok??null,col:col??null,at:Date.now()})}catch(e){}}
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
  try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
- try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t claim the seat — check the code and try again.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
+ try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr'),c=e&&e.code;if(er)er.innerHTML=c==='full'?T('The room is full.','الغرفة ممتلئة.'):c==='gone'||c==='not-found'?T('This room no longer exists.','لم تعد هذه الغرفة موجودة.'):T('Couldn\'t claim the seat — check the code and try again.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
 // link ?join=CODE (admin page) opens the join form with the code filled in
 setTimeout(()=>{const c=(new URLSearchParams(location.search).get('join')||'').toUpperCase();if(!okCode(c))return;history.replaceState(null,'',location.pathname);
  if(NET.on&&NETX.code===c)return;NETX.joinCode=c;freshSetup(1);showOnline();const i=$('njcode');if(i)i.scrollIntoView({block:'center'})},300);
@@ -1326,7 +1349,7 @@ setTimeout(async()=>{let r=null;try{r=JSON.parse(localStorage.getItem('spg-room'
  if(!r||!okCode(r.code))return;const db=await CAP('db');if(!db)return;NETX.db=db;
  let snap=null;try{snap=await db.doc('rooms/'+r.code).get()}catch(e){}
  if(!snap||!snap.exists||!validS((snap.data()||{}).S)){try{localStorage.removeItem('spg-room')}catch(e){}return}
- const body=snap.data();NET.host=body.S.hostDev===DEV;S=null;await netConnect(r.code,NET.host);netApply(body,true);
+ const body=snap.data();NET.host=body.S.hostDev===DEV;S=null;await netConnect(r.code,NET.host);if(!S||body.S.seq>=S.seq)netApply(body,true);
  if($('ov').dataset.k==='home')close();if(S&&S.lobby)showLobby()},0);
 
 // ---------- extras: end-of-game summary + rematch, saved-game slots, phone board zoom ----------
@@ -1403,9 +1426,9 @@ function showSummary(win,quiet){
   <div class="mb sm-mb"><button data-act="xrematch">${T('Rematch','مباراة جديدة بنفس اللاعبين')}</button><button class="alt" data-act="newgame">${T('New game','لعبة جديدة')}</button><button class="alt" data-act="close">${T('Close','إغلاق')}</button></div>`,'summary');$('mod').scrollTop=0}
 const winner=()=>S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];
 EXT_ACTS.push(x=>{if(x!=='xresults'||!S||!S.over)return false;const w=winner();if(w)showSummary(w,1);return true});
-function rematch(){
+function rematch(){if(NET.on){showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.');return} // same as New game in a room
  const cfg=S.pl.map(p=>({n:p.n,cpu:p.cpu,lvl:p.cpu?p.lvl:undefined,dev:p.dev||null,k:Math.max(0,PCOL.indexOf(p.col)),t:p.tok}));
- S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;close();
+ S=newState(cfg,S.limit||0,rl());syncVis();UNDO=null;setActive('spg-state');close();
  say(`Rematch! ${nm(P())} goes first.`,`مباراة جديدة! يبدأ ${nm(P())}.`);busy=false;go()}
 
 // ---- saved-game slots ----
@@ -1440,17 +1463,18 @@ function slotLoad(key){let s=null;try{s=JSON.parse(localStorage.getItem(key)||'n
  setActive(key);syncVis();UNDO=null;busy=false;close();say(`Loaded saved game.`,`تم تحميل اللعبة المحفوظة.`);go()}
 function slotTouch(){if(SAVE_KEY==='spg-state'||!S)return;const list=slots(),s=list.find(x=>x.key===SAVE_KEY);if(!s)return;
  s.round=S.round;s.updated=Date.now();s.players=S.pl.map(p=>p.n).join(', ');setSlots(list)}
+const toAuto=()=>{setActive('spg-state');let s=null;try{s=JSON.parse(localStorage.getItem('spg-state')||'null')}catch(e){}
+ if(s&&s.pl){S=s;S.trade=null;syncVis();UNDO=null;busy=false;close();go();return true}return false};
 EXT_ACTS.push((x)=>{
  if(x==='xrematch'){rematch();return true}
  if(x==='xsaves'){svConfirm=null;showSaves();return true}
  if(x==='xssave'){slotSave();return true}
- if(x==='xsauto'){setActive('spg-state');let s=null;try{s=JSON.parse(localStorage.getItem('spg-state')||'null')}catch(e){}
-  if(s&&s.pl){S=s;S.trade=null;syncVis();UNDO=null;busy=false;close();go()}else showSaves();return true}
+ if(x==='xsauto'){if(!toAuto())showSaves();return true}
  if(x==='xsdelno'){svConfirm=null;showSaves();return true}
  if(x.startsWith('xsload:')){slotLoad(x.slice(7));return true}
  if(x.startsWith('xsdel:')){svConfirm=x.slice(6);showSaves();return true}
  if(x.startsWith('xsdelok:')){const k=x.slice(8);try{localStorage.removeItem(k)}catch(e){}setSlots(slots().filter(s=>s.key!==k));
-  if(SAVE_KEY===k){setActive('spg-state');save()}svConfirm=null;showSaves();return true}
+  svConfirm=null;if(SAVE_KEY===k&&toAuto())return true;showSaves();return true}
  if(x==='xzoom'){zoomOn=!zoomOn;try{localStorage.setItem('spg-zoom',zoomOn?'1':'0')}catch(e){}applyZoom();return true}
  return false});
 

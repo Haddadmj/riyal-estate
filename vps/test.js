@@ -22,16 +22,32 @@ function client() {
   r = await c.q({ t: 'roll', room: ROOM }); assert.equal(r.code, 'not-joined', 'roll before join must be refused');
   await c.q({ t: 'join', room: ROOM });
   assert.equal((await c.q({ t: 'roll', room: ROOM })).code, 'not-found', 'no dice log for a room that does not exist');
-  assert.deepEqual(await c.q({ t: 'pres', room: ROOM, data: { spg: { dev: 'dev1' } } }), { t: 'ack', id: 4 });
-  // stale writes refused; the server stamps the sender
-  const room = seq => ({ t: 'set', path: 'rooms/ABC-234', data: { from: 'someone-else', S: { pl: [{ n: 'A', cash: 1 }], seq } } });
-  assert.equal((await c.q(room(5))).t, 'ack');
-  assert.equal((await c.q(room(5))).code, 'stale', 'same seq refused'); assert.equal((await c.q(room(4))).code, 'stale', 'older seq refused');
-  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { S: { pl: [] } } })).code, 'stale', 'missing seq refused');
-  assert.equal((await c.q(room(6))).t, 'ack', 'newer seq accepted');
+  // device ids: proven by a secret token, first token owns the id; presence and writes carry only the proven id
+  const TOK = 'secret-token-0001';
+  assert.equal((await c.q({ t: 'hello', dev: 'dev1', tok: TOK })).t, 'ack');
+  const c3 = await client(); assert.equal((await c3.q({ t: 'hello', dev: 'dev1', tok: 'another-token-0002' })).code, 'permission-denied', 'someone else\'s device id refused');
+  await c3.q({ t: 'join', room: ROOM }); r = await c3.q({ t: 'pres', room: ROOM, data: { spg: { dev: 'dev1' } } }); assert.equal(r.t, 'ack');
+  assert.equal((await c.q({ t: 'pres', room: ROOM, data: { spg: { dev: 'dev1' } } })).t, 'ack');
+  // compare-and-swap writes: base must be the stored seq; the server stamps the sender
+  const room = (seq, base) => ({ t: 'set', path: 'rooms/ABC-234', data: { from: 'someone-else', base, S: { pl: [{ n: 'A', cash: 1 }], seq } } });
+  assert.equal((await c.q(room(5))).t, 'ack', 'first write needs no base');
+  assert.equal((await c.q(room(6))).code, 'stale', 'no base refused');
+  assert.equal((await c.q(room(6, 4))).code, 'stale', 'write based on an old state refused (lost update)');
+  assert.equal((await c.q(room(5, 5))).code, 'stale', 'same seq refused'); assert.equal((await c.q(room(4, 5))).code, 'stale', 'older seq refused');
+  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { base: 5, S: { pl: [] } } })).code, 'stale', 'missing seq refused');
+  assert.equal((await c.q(room(6, 5))).t, 'ack', 'newer seq on the current base accepted');
+  assert.equal((await c3.q(room(7, 5))).code, 'stale', 'a second device on the same base loses');
   r = await c.q({ t: 'get', path: 'rooms/ABC-234' }); assert.equal(r.data.S.seq, 6); assert.equal(r.data.from, 'dev1', 'from = the socket\'s device, not the client-supplied one');
+  // seat claims: only as yourself, oldest dropped past the cap
+  assert.equal((await c3.q({ t: 'set', path: 'rooms/ABC-234/claims/dev1', data: { seat: 1 } })).code, 'permission-denied', 'claim as another device refused');
+  for (let i = 0; i < 20; i++) { const cx = await client(); await cx.q({ t: 'hello', dev: 'cl' + i, tok: 'claim-token-' + i + '-xxxxxx' });
+    assert.equal((await cx.q({ t: 'set', path: 'rooms/ABC-234/claims/cl' + i, data: { seat: 1, at: i } })).t, 'ack', 'claim past the cap accepted'); cx.close() }
+  const cs = await c.q({ t: 'get', path: 'rooms/ABC-234/claims/cl0' }), cl19 = await c.q({ t: 'get', path: 'rooms/ABC-234/claims/cl19' });
+  assert.equal(cs.data, null, 'oldest claim dropped'); assert.equal(cl19.data.seat, 1); c3.close();
+  // dice only under the room's real key spg-<code>
+  await c.q({ t: 'join', room: 'xyz-abc-234' }); assert.equal((await c.q({ t: 'roll', room: 'xyz-abc-234' })).code, 'not-found', 'other 4-char prefix gets no dice log');
   r = await c.q({ t: 'set', path: 'rooms/BIG-111', data: { S: { seq: 1, pad: 'x'.repeat(70000) } } }); assert.equal(r.code, 'too-large', 'room doc size capped');
-  r = await c.q({ t: 'set', path: 'rooms/NOP-111/claims/d1', data: { seat: 1 } }); assert.equal(r.code, 'full', 'no claim for a room that does not exist');
+  r = await c.q({ t: 'set', path: 'rooms/NOP-111/claims/d1', data: { seat: 1 } }); assert.equal(r.code, 'not-found', 'no claim for a room that does not exist');
   for (let i = 1; i <= 30; i++) { r = await c.q({ t: 'roll', room: ROOM }); assert.equal(r.seq, i); assert(r.d.length === 2 && r.d.every(x => Number.isInteger(x) && x >= 1 && x <= 6), 'dice 1-6') }
   // one roll per game seq: asking again returns the same dice
   const g1 = await c.q({ t: 'roll', room: ROOM, gs: 40 }), g2 = await c.q({ t: 'roll', room: ROOM, gs: 40 });
@@ -40,12 +56,14 @@ function client() {
   // rate limit: the error carries the request id (so the client's promise settles)
   const c2 = await client(), many = await Promise.all(Array.from({ length: 700 }, () => c2.q({ t: 'get', path: 'rooms/ABC-234' })));
   assert(many.some(x => x.code === 'rate-limited'), 'rate limit hits'); assert(many.every(x => x.t === 'ack' || x.code === 'rate-limited'), 'every request answered by id'); c2.close();
-  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { S: { pl: [], seq: 7, over: true } } })).t, 'ack');   // ended: not on the admin list
+  assert.equal((await c.q({ t: 'set', path: 'rooms/ABC-234', data: { base: 6, S: { pl: [], seq: 7, over: true } } })).t, 'ack');   // ended: not on the admin list
   const seven = (await c.q({ t: 'dice', room: ROOM, seq: 7 })).d;
   r = await c.q({ t: 'get', path: 'dice/' + ROOM }); assert.equal(r.code, 'invalid-argument', 'dice log must not be readable as a doc');
   r = await c.q({ t: 'set', path: 'dice/' + ROOM, data: { next: 1, log: [] } }); assert.equal(r.code, 'invalid-argument', 'dice log must not be writable');
   c.close(); srv.kill(); await sleep(300);   // SIGTERM: the server saves before exiting
   srv = await server({ ADMIN_TOKEN: 's3cret' }); c = await client(); await c.q({ t: 'join', room: ROOM });
+  assert.equal((await c.q({ t: 'hello', dev: 'dev1', tok: 'another-token-0002' })).code, 'permission-denied', 'device binding survives restart');
+  assert.equal((await c.q({ t: 'hello', dev: 'd1', tok: 'token-of-d1-xxxx' })).t, 'ack');
   await c.q({ t: 'set', path: 'rooms/XYZ-789', data: { S: { pl: [{ n: 'Ali', cash: 1500 }], round: 3 } } });
   await c.q({ t: 'set', path: 'rooms/OVR-111', data: { S: { pl: [{ n: 'Old' }], over: true } } });
   await c.q({ t: 'set', path: 'rooms/XSS-111', data: { S: { pl: [{ n: '<img src=x onerror=alert(1)>', cash: '<b>1</b>' }], round: '<script>alert(2)</script>', lobby: '<i>' } } });
@@ -68,6 +86,9 @@ function client() {
   assert.equal((await c.q({ t: 'roll', room: ROOM })).seq, 33, 'seq continues after restart');
   assert.equal((await c.q({ t: 'dice', room: ROOM, seq: 999 })).code, 'not-found');
   assert.equal((await c.q({ t: 'dice', room: 'spg-zzz-999', seq: 1 })).code, 'not-joined');
+  // crash (no save on exit): the roll counter must not go back
+  assert.equal((await c.q({ t: 'roll', room: ROOM })).seq, 34); srv.kill('SIGKILL'); await sleep(300); srv = await server(); c = await client(); await c.q({ t: 'join', room: ROOM });
+  assert.equal((await c.q({ t: 'roll', room: ROOM })).seq, 35, 'roll counter survives a crash right after a roll');
   await c.q({ t: 'leave', room: ROOM }); assert.equal((await c.q({ t: 'roll', room: ROOM })).code, 'not-joined', 'roll after leave must be refused');
   c.close(); srv.kill(); await sleep(300);
   // an unreadable docs.json is moved aside, not overwritten

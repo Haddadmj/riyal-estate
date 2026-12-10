@@ -126,7 +126,7 @@ function cpuRaise(pid,need){const p=S.pl[pid],inSet=i=>D.sp[i].t==='p'&&mono(pid
  const m=S.own.map((o,i)=>canMort(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>inSet(x)-inSet(y)||D.sp[x].price-D.sp[y].price);if(m.length&&!inSet(m[0])){mort(m[0]);continue}
  const s=S.own.map((o,i)=>canSell(pid,i)?i:-1).filter(i=>i>=0).sort((x,y)=>S.h[y]-S.h[x]);if(s.length){sell(s[0]);continue}
  if(!m.length)break;mort(m[0])}}
-function cpuAct(){busy=false;const p=P();if(!p.cpu||S.over)return;
+function cpuAct(){busy=false;if(!S||ANIM.on)return;const p=P();if(!p.cpu||S.over)return;
  if(S.trade||S.ph==='auction')return;if(S.ph==='roll'){if(cpuTradeTurn())return;cpuBuild(S.cur);if(p.jail){if(p.free.length)return leaveJail('card');if(p.cash>=lv(p).jailPay&&S.round<=12)return leaveJail('pay')}return roll()}
  if(S.ph==='buy'){const s=D.sp[S.offer],L=lv(p);if(p.cash-s.price>=(rl().auc?L.keep:L.keep/2)&&Math.random()>=L.skip)return buy();return skip()}  // no auctions: no second chance at a lower price, so keep a smaller reserve
  if(S.ph==='card')return cpuCard();

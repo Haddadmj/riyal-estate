@@ -1,5 +1,5 @@
 // ---------- animation layer: dice tumble, token hops, money fly/float, card flip, pacing ----------
-let VIS=[],DISPC=[],DOUT=[],UNDO=null;const ANIM={on:false,again:false};let UIQ={dice:false,path:[],tx:[]};
+let CPUT=0,VIS=[],DISPC=[],DOUT=[],UNDO=null;const ANIM={on:false,again:false};let UIQ={dice:false,path:[],tx:[]};
 try{SPEEDF=+localStorage.getItem('spg-speed')||1}catch(e){}
 function syncVis(){VIS=S?S.pl.map(p=>p.pos):[];DISPC=S?S.pl.map(p=>p.cash):[];DOUT=S?S.pl.map(p=>p.out):[];UIQ={dice:false,path:[],tx:[]}}
 function fxDice(){UIQ.dice=true}
@@ -21,8 +21,8 @@ async function tumble(){SFX.play('dice');const d0=$('d0'),d1=$('d1');[d0,d1].for
  [d0,d1].forEach(e=>e&&e.classList.remove('tum'));if(d0)d0.innerHTML=dieHTML(S.dice[0]);if(d1)d1.innerHTML=dieHTML(S.dice[1]);await sleep(pace(220))}
 async function walk(pid,pos,mode){
  if(mode==='t'||reduced()){VIS[pid]=pos;drawTokens(pid);if(mode==='t')SFX.play('jail');await sleep(pace(450));return}
- const dir=mode==='b'?-1:1,dist=((pos-VIS[pid])*dir+40)%40,dt=dist>14?80:150;
- for(let g=0;VIS[pid]!==pos&&g<45;g++){VIS[pid]=(VIS[pid]+dir+40)%40;drawTokens(pid);SFX.play('step');if(!VIS[pid]&&dir>0){const g0=$('c0');g0.classList.remove('gop');void g0.offsetWidth;g0.classList.add('gop');SFX.play('coin')}await sleep(pace(dt))}
+ const s0=S,dir=mode==='b'?-1:1,dist=((pos-VIS[pid])*dir+40)%40,dt=dist>14?80:150;
+ for(let g=0;VIS[pid]!==pos&&g<45&&S===s0;g++){VIS[pid]=(VIS[pid]+dir+40)%40;drawTokens(pid);SFX.play('step');if(!VIS[pid]&&dir>0){const g0=$('c0');g0.classList.remove('gop');void g0.offsetWidth;g0.classList.add('gop');SFX.play('coin')}await sleep(pace(dt))}
  await sleep(pace(260))}
 function anchor(k){if(k===-1||k==='all'||k==null)return document.querySelector('.center');
  return document.querySelector(`#tk${VIS[k]} [data-k="${k}"]`)||$('c'+VIS[k])}
@@ -65,7 +65,7 @@ async function animate(){if(!S)return;if(ANIM.on){ANIM.again=true;return}ANIM.on
   DOUT=S.pl.map(p=>p.out);
  }while(ANIM.again||UIQ.dice||UIQ.path.length)}catch(e){console.error(e)}
  ANIM.on=false;if(ANIM.sp){SPEEDF=ANIM.sp;ANIM.sp=0}setSpd();DISPC=S.pl.map(p=>p.cash);DOUT=S.pl.map(p=>p.out);render();
- if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;setTimeout(cpuAct,pace(S.ph==='roll'?700:950))}}
+ if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
 // card reveal: deck back slides in, then flips to the front
 // win: ~60 riyal notes in the players' colours rain down for ~2 s
 function confetti(){if(reduced()||!S)return;const cols=S.pl.map(p=>p.col);
@@ -79,4 +79,4 @@ function cardHTML(k,idx,auto){const c=D[k][idx],col=k==='ch'?'#f08a24':'#1f8a8a'
   ${auto?`<p class="meta" style="text-align:center">${T(nm(P())+' drew a card…',nm(P())+' سحب بطاقة…')}</p>`:`<div class="mb"><button data-act="cardok">${T('OK','حسنًا')}</button></div>`}`}
 function showCard(auto){const {k,idx}=S.pend;open(cardHTML(k,idx,auto),'card');SFX.play('card');
  setTimeout(()=>{const f=document.querySelector('#mod .flip');if(f){f.classList.add('show');SFX.play('flip')}},pace(380))}
-function cpuCard(){showCard(true);setTimeout(()=>{if($('ov').dataset.k==='card')close();if(S.ph==='card')applyCard()},pace(2300))}
+function cpuCard(){showCard(true);const s0=S;setTimeout(()=>{if(S!==s0||ANIM.on)return;if($('ov').dataset.k==='card')close();if(S.ph==='card'&&P().cpu)applyCard()},pace(2300))} // a running animation reschedules cpuAct when it ends
