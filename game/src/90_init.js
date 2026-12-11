@@ -3,3 +3,5 @@ function loadSaved(){S=null;try{const s=JSON.parse(localStorage.getItem(SAVE_KEY
 loadSaved();
 syncVis();
 if(S){if(S.ph==='card'&&!P().cpu)$('ov').dataset.k='';go()}else{render();showHome()}
+// VPS only: admin game settings. A setup screen already open is redrawn so its preset chips match the new list (its house-rule choices are kept)
+if(window.SPG_CFG)SPG_CFG.then(c=>{const k=$('ov').dataset.k;if(k==='online')netReadCfg();else if(k==='setup')readNames();applyCfg(c);PRESEL=-1;if(k==='home')showHome();else if(k==='setup')showSetup();else if(k==='online')showOnline()}).catch(e=>console.error(e));

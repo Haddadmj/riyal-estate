@@ -22,7 +22,8 @@ function validS(s){try{
   if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<D.toks.length))p.tok=0;p.n=p.n.slice(0,24);
   if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
  if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
- const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:[1000,1500,2000].includes(r.cash)?r.cash:RDEF.cash,jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
+ const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:Number.isInteger(r.cash)&&r.cash>=100&&r.cash<=1e5?r.cash:RDEF.cash,  // a range, not this device's choices: the host's admin config may differ
+ jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
  if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
  if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
  if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
@@ -176,7 +177,7 @@ async function showOnline(){
  ${preBar()}<p><b>${T('Create a room','أنشئ غرفة')}</b> — ${T('you host; friends join with the code on their own phones.','أنت المضيف، وينضم أصدقاؤك بالرمز من أجهزتهم.')}</p>
  ${NETX.cfg.map(seatCfgRow).join('')}
  <div class="mb"><button class="alt" data-act="netadd" ${NETX.cfg.length>=MAXP?'disabled':''}>${T('+ Seat','+ مقعد')}</button><button class="alt" data-act="netrem" ${NETX.cfg.length<=2?'disabled':''}>${T('− Seat','− مقعد')}</button></div>
- <div class="mb">${[[20,'20 rounds','٢٠ جولة'],[30,'30 rounds','٣٠ جولة'],[0,'Classic','كلاسيكية']].map(([v,e,r])=>`<button class="tgl" data-act="netlen${v}" aria-pressed="${NETX.lim===v}">${T(e,r)}</button>`).join('')}</div>
+ <div class="mb">${lenBtns('netlen',NETX.lim)}</div>
  ${hrUI()}${shufBtn()}${preSaveRow()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
  <div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;

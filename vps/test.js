@@ -80,6 +80,24 @@ function client() {
   assert.equal((await del({ origin: 'https://evil.example' })).status, 403, 'cross-site delete refused');
   assert.equal((await adm('s3cret')).status, 200); assert.equal((await del()).status, 303);
   assert.deepEqual(await (await adm('s3cret')).json(), [], 'room deleted');
+  // game settings: /config.json is {} until the admin saves; bad input is refused; cross-site refused; reset clears
+  assert.deepEqual(await (await fetch(`http://127.0.0.1:${PORT}/config.json`)).json(), {}, 'no config saved yet');
+  const cfgPost = (body, h = {}) => fetch(`http://127.0.0.1:${PORT}/admin/config`, { method: 'POST', redirect: 'manual', body, headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + Buffer.from('mohammad:s3cret').toString('base64'), ...h } });
+  const good = 'lengths=15,0&cash=2500,1500&r_cash=2500&r_jp=on&p0_en=%3Cb%3EBig&p0_ar=&p0_h=2&p0_c=1&p0_lvl=hard&p0_len=15&p0_cash=1500&p0_go2=on&p1_en=';
+  assert.equal((await cfgPost(good, { origin: 'https://evil.example' })).status, 403, 'cross-site config refused');
+  assert.equal((await cfgPost(good, { origin: 'null' })).status, 403, 'Origin: null refused, server stays up');
+  assert.equal((await cfgPost(good.replace('p0_h=2', 'p0_h=8'))).status, 400, 'more than 8 seats refused');
+  assert.equal((await cfgPost(good.replace('p0_len=15', 'p0_len=40').replace('p0_cash=1500', 'p0_cash=1700'))).status, 303);
+  r = (await (await fetch(`http://127.0.0.1:${PORT}/config.json`)).json()).presets[0];
+  assert.deepEqual([r.limit, r.hr.cash], [15, 1500], 'removed length / cash moves to the nearest choice');
+  assert.equal((await cfgPost(good.replace('cash=2500,1500', 'cash=abc'))).status, 400, 'bad cash list refused');
+  assert.equal((await cfgPost(good)).status, 303);
+  r = await (await fetch(`http://127.0.0.1:${PORT}/config.json`)).json();
+  assert.deepEqual(r, { lengths: [15, 0], cash: [2500, 1500], rules: { cash: 2500, jp: true, ev: false, go2: false, auc: false, jr: false },
+    presets: [{ en: '<b>Big', ar: '<b>Big', h: 2, c: 1, lvl: 'hard', limit: 15, hr: { cash: 1500, jp: false, ev: false, go2: true, auc: false, jr: false } }] }, 'config saved');
+  const ahtml = await (await fetch(`http://127.0.0.1:${PORT}/admin`, { headers: { authorization: 'Basic ' + Buffer.from('mohammad:s3cret').toString('base64') } })).text();
+  assert(ahtml.includes('&#60;b&#62;Big') && !ahtml.includes('<b>Big'), 'admin settings form escapes preset names');
+  assert.equal((await cfgPost('reset=1')).status, 303); assert.deepEqual(await (await fetch(`http://127.0.0.1:${PORT}/config.json`)).json(), {}, 'reset to built-in');
   assert.equal((await c.q({ t: 'get', path: 'rooms/XYZ-789' })).data, null, 'room doc gone');
   assert.equal((await c.q({ t: 'set', path: 'rooms/XYZ-789', data: { S: { pl: [], seq: 99 } } })).code, 'gone', 'a late write does not bring a deleted room back');
   assert.deepEqual((await c.q({ t: 'dice', room: ROOM, seq: 7 })).d, seven, 'log survives restart');

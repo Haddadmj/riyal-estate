@@ -161,13 +161,21 @@ function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX
 let setup,limit;
 // presets: built-in ones plus your own (saved in this browser). Seats: cpu=false is a person (pass-and-play locally, a friend seat online; seat 0 is always you online).
 const H=n=>Array(n).fill({cpu:false}),C=(n,lvl)=>Array(n).fill({cpu:true,lvl});
-const PRESETS=[
+let PRESETS=[
  {en:'You vs 1 normal computer',ar:'أنت ضد كمبيوتر عادي',seats:[...H(1),...C(1,'normal')],limit:0},
  {en:'You vs hard computer',ar:'أنت ضد كمبيوتر صعب',seats:[...H(1),...C(1,'hard')],limit:0},
  {en:'Hard mode · 3 hard computers',ar:'الوضع الصعب · ٣ كمبيوتر صعب',seats:[...H(1),...C(3,'hard')],limit:0,hr:{cash:1000,auc:false}},
  {en:'Full table · computers',ar:'طاولة كاملة · كمبيوتر',seats:[...H(1),...C(MAXP-1,'normal')],limit:0},
  {en:'Full table · friends',ar:'طاولة كاملة · أصدقاء',seats:H(MAXP),limit:0},
  {en:'Party · 20 rounds',ar:'حفلة · ٢٠ جولة',seats:H(4),limit:20,hr:{jp:true,go2:true}}];
+let LENS=[20,30,0];  // game length choices in rounds, 0 = until bankruptcy
+const lenBtns=(act,cur,long)=>LENS.map(v=>`<button class="tgl" data-act="${act}${v}" aria-pressed="${cur===v}">${v?T((long&&{20:'Quick · ',30:'Standard · '}[v]||'')+v+' rounds',(long&&{20:'سريعة · ',30:'عادية · '}[v]||'')+a(v)+' جولة'):long?T('Classic · until bankruptcy','كلاسيكية · حتى الإفلاس'):T('Classic','كلاسيكية')}</button>`).join('');
+// admin settings from the VPS (/config.json, fetched by the shim); anything missing or odd keeps the built-ins. The server validates too.
+function applyCfg(c){if(!c||typeof c!=='object')return;const ok=(L,lo,hi)=>Array.isArray(L)&&L.length&&L.every(v=>Number.isInteger(v)&&v>=lo&&v<=hi);
+ if(ok(c.lengths,0,200))LENS=c.lengths;if(ok(c.cash,100,1e5))CASHES=c.cash;
+ const rok=r=>r&&typeof r==='object'?Object.fromEntries(Object.keys(RDEF).filter(k=>k in r&&(k==='cash'?CASHES.includes(r.cash):typeof r[k]==='boolean')).map(k=>[k,r[k]])):{};  // only known keys with the right type
+ if(c.rules&&CASHES.includes(c.rules.cash))HRDEF={...RDEF,...rok(c.rules)};
+ if(Array.isArray(c.presets))PRESETS=c.presets.filter(p=>p&&typeof p.en==='string'&&Number.isInteger(p.h)&&Number.isInteger(p.c)&&p.h>=1&&p.c>=0&&p.h+p.c>=2&&p.h+p.c<=MAXP).map(p=>({en:esc(p.en),ar:esc(p.ar||p.en),seats:[...H(p.h),...C(p.c,['easy','normal','hard'].includes(p.lvl)?p.lvl:'normal')],limit:LENS.includes(p.limit)?p.limit:0,hr:rok(p.hr)}))}
 function myPresets(){try{const L=JSON.parse(localStorage.getItem('spg-presets')||'[]');return Array.isArray(L)?L.filter(p=>p&&typeof p.name==='string'&&Array.isArray(p.seats)&&p.seats.length>=2&&p.seats.length<=MAXP):[]}catch(e){return[]}}
 const allPresets=()=>[...PRESETS,...myPresets()];
 const preName=p=>p.name!=null?esc(p.name):T(p.en,p.ar);
@@ -178,20 +186,20 @@ let PRESEL=-1;  // preset chip shown as chosen until another setup starts
 function freshSetup(o,p){PRESEL=-1;const n=[0,0],LN=o?[]:lastNames();
  const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
   return {n:o&&k===0?myName()||c.n||tl('Host','المضيف'):c.n||((!cpu&&LN[i-1])||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1)))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
- if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
- HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
+ const lim=p?+p.limit||0:LENS.includes(0)?0:LENS[0];if(o){NETX.cfg=seats;NETX.lim=lim}else{setup=seats;limit=lim}
+ HR={...HRDEF,...(p&&p.hr)};if(!CASHES.includes(HR.cash))HR.cash=HRDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
 const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}" aria-pressed="${PRESEL===i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
 const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="${tl('Preset name','اسم الإعداد')}"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
 function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3><div class="sgrid"><div>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
- </div><div><p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
+ </div><div><p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${lenBtns('len',limit,1)}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
  </div></div>${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
- <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
- <div class="mb">${allPresets().map((p,i)=>`<button data-act="quick${i}">${preName(p)}</button>`).join('')}</div>`,'home')}
+ ${allPresets().length?`<p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
+ <div class="mb">${allPresets().map((p,i)=>`<button data-act="quick${i}">${preName(p)}</button>`).join('')}</div>`:''}`,'home')}
 const readNames=()=>setup.forEach((c,k)=>{const el=$('pn'+k);if(el)c.n=el.value.trim()||tl('Player '+(k+1),'لاعب '+a(k+1))});
 const RULES=[['Goal','الهدف','Be the last player not bankrupt. With a round limit, the richest player (cash + property value) wins when it runs out.','كن آخر لاعب لم يُفلس. مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات) عند انتهائها.'],
  ['Your turn','دورك','Roll and move clockwise. Doubles roll again; three doubles in a row send you to Jail. Pass GO: collect SR 200.','ارمِ وتحرّك باتجاه عقارب الساعة. الرقمان المتشابهان يعطيانك رمية أخرى، وثلاث مرات متتالية تعني السجن. المرور على انطلق: ٢٠٠ ريال.'],

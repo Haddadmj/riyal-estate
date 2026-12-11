@@ -1,4 +1,5 @@
 // Client adapter: provides window.claude.use('db'|'room') backed by the self-hosted WebSocket server (/ws).
+window.SPG_CFG=fetch('/config.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);  // admin game settings, read by the game's init
 (function(){
  if(window.claude&&window.claude.use)return;
  const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';

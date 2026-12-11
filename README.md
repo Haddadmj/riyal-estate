@@ -1,64 +1,111 @@
-# Riyal Estate · عقارات — full source
+# Riyal Estate · عقارات
 
-Bilingual (EN/AR) property-trading board game themed on Saudi cities. Four parts:
+A bilingual (English / Arabic) property-trading board game set in Saudi cities, played with "play riyals". Buy lands, build, trade and auction, and play against computer players (easy / normal / hard), pass-and-play on one device, or in online rooms where friends join from their own phones with a room code.
+
+Live: https://riyal.mhaddad.dev
+
+## Features
+
+- Full game rules: rent, houses and hotels, mortgages, Chance / Community cards, jail, auctions, trading between players.
+- Computer players at three difficulty levels.
+- Online rooms: the host creates a code (e.g. `HCM-377`), and friends join and take seats. Dice are rolled on the server.
+- House rules, game length (round limit or until bankruptcy) and presets on the setup screen.
+- Admin page (`/admin`): see and delete open rooms, and set the game settings every player gets: game length choices, starting cash choices, default house rules and the quick-start presets.
+- Installable app (PWA): works offline for pass-and-play, with pull-to-refresh in the installed app.
+- Saved games, end-game summary, sound effects, animations.
+
+## Technology
+
+| Part | Built with |
+|---|---|
+| Game | Vanilla JavaScript, HTML and CSS (no framework, no bundler), Web Audio for sound. `game/build.py` (Python 3) joins the sources into one self-contained `index.html`. |
+| Server | Node.js ≥ 18 and one dependency, [`ws`](https://github.com/websockets/ws). Serves the page and a WebSocket API (`/ws`) for rooms, presence, room state and server-side dice. Data is a single JSON file (`docs.json`). |
+| Browser adapter | `vps/shim.js`: provides the `window.claude.use('db' \| 'room')` API the game was first written against (on claude.ai), backed by the server's `/ws`. |
+| App install | Web app manifest + service worker (network-first, offline fallback). |
+| Deploy | Docker (`node:22-alpine`, read-only hardened container), Docker Compose, GitHub Actions → GitHub Container Registry, host nginx + Let's Encrypt. |
+
+## Project layout
+
+```
+game/
+  src/*.js      game source, joined in filename order into one { ... } block (all modules share scope)
+    00_base.js    state, helpers, house rules
+    10_core.js    rules, turn flow, computer players
+    15_sfx.js     sound effects
+    20_trade.js   auctions and trading
+    30_ui.js      board, screens, presets, click handling
+    35_anim.js    dice, token and money animations
+    40_net.js     online rooms
+    50_extras.js  end-game summary, save slots, phone zoom
+    90_init.js    startup
+  data.json     board squares, cards, icons
+  shell.html    page template
+  build.py      -> game/index.html (the claude.ai build)
+vps/
+  server.js     Node server: static files, /ws, /admin, /config.json, /healthz
+  shim.js       browser adapter, inlined into the page
+  build_vps.py  -> vps/public/index.html (game + adapter + install-app bits)
+  public/       what the server serves (generated index.html, manifest, service worker, icons)
+  test.js       server tests (npm test)
+  Dockerfile, compose.yaml, deploy.sh, saudi-property-game.service
+  HANDOFF.md    detailed guide for installing on a fresh VPS
+```
+
+`game/index.html` and `vps/public/index.html` are generated: edit `game/src/` (or `vps/shim.js`) and rebuild, never the HTML by hand.
 
 ## Run locally
 
 Needs Node ≥ 18 and Python 3.
 
-1. Install the server dependency (once): `cd vps && npm ci && cd ..`
-2. After changing `game/src/*.js`, rebuild: `python3 game/build.py && python3 vps/build_vps.py`
-3. Start the server: `node vps/server.js` (port 8080; set `PORT=...` to change it)
-4. Open http://localhost:8080. Pass-and-play works in one tab. For online rooms, open a second tab: **Online → Create room** in one, **Online → Join** with the code in the other.
+```bash
+cd vps && npm ci && cd ..                                  # once: install the server dependency
+python3 game/build.py && python3 vps/build_vps.py         # after any change in game/src or vps/shim.js
+ADMIN_TOKEN=pick-a-password node vps/server.js            # http://localhost:8080
+```
 
-Health check: `curl localhost:8080/healthz` prints `ok`. Room state is saved to `vps/data/docs.json`. Stop with Ctrl+C.
+- Open http://localhost:8080. Pass-and-play works in one tab. For online rooms open a second tab: **Create or join an online room → Create room** in one, **Join** with the code in the other.
+- Admin page: http://localhost:8080/admin, user `mohammad` (or `ADMIN_USER`), password = `ADMIN_TOKEN`. Without `ADMIN_TOKEN` the admin page is off.
+- Health check: `curl localhost:8080/healthz` prints `ok`. Data is saved to `vps/data/docs.json`. Stop with Ctrl+C.
+- Tests: `cd vps && npm test`.
 
-## Deploy (https://riyal.mhaddad.dev)
+### Server settings (environment variables)
 
-Runs on the mhaddad.dev VPS as the fleet stack `riyal` (`vps/compose.yaml`, `127.0.0.1:4042`, host nginx + Let's Encrypt). Needs Tailscale on.
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8080` | HTTP port |
+| `DATA_DIR` | `vps/data` | where `docs.json` is kept |
+| `ADMIN_TOKEN` | empty (admin off) | admin page password |
+| `ADMIN_USER` | `mohammad` | admin page user name |
+| `ROOM_TTL_DAYS` | `30` | rooms untouched this long are removed (game settings are kept) |
+| `MAX_ROOMS` | `2000` | cap on stored rooms |
 
-1. Rebuild after game changes: `python3 game/build.py && python3 vps/build_vps.py`
-2. Commit and `git push origin main`. GitHub Actions runs `vps/test.js` and pushes `ghcr.io/haddadmj/riyal:sha-<7-char commit>` (a test build, not deployed). The image holds only `server.js`, `ws` and `public/`.
-3. Release: `git tag v1.1 && git push origin v1.1`. The action pushes the image as `v1.1` and `latest`.
-4. When the action is green: `vps/deploy.sh` deploys the newest version tag (or `vps/deploy.sh v1.1`). It writes `TAG=` into the stack's `.env`, pulls, and restarts. A missing tag fails at pull and leaves the running container alone. Roll back with `vps/deploy.sh v1.0` (`git tag` lists versions).
-5. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
+## Deploy on a VPS
 
-Room data: `~apps/stacks/riyal/state/data/docs.json` on the server.
+The server runs as a Docker container that listens only on `127.0.0.1:4042`. The host's nginx owns the domain and the HTTPS certificate and forwards to it, WebSocket included.
 
-## game/ — the web game (single-file HTML build)
-- `src/*.js` are concatenated in filename order into ONE `{ ... }` block inside `shell.html` by `build.py` (all modules share scope).
-  - `00_base.js` state, helpers, hooks (NET, DEV, actor(), stat(), SAVE_KEY)
-  - `10_core.js` rules & turn flow, computer players (difficulty levels)
-  - `15_sfx.js` Web Audio sound effects
-  - `20_trade.js` auctions + full trading
-  - `30_ui.js` board drawing, render, modals, click handling
-  - `35_anim.js` dice tumble, token hops, money fly/float, card flip
-  - `40_net.js` online rooms (uses `window.claude.use('db'|'room')`)
-  - `50_extras.js` end-game summary, saved-game slots, phone zoom
-  - `90_init.js` startup
-- `data.json` = board squares, cards, icons (generated by `print/gen_data.py`).
-- Build: `python3 build.py` → `index.html` (or `--out path`).
-- Published on claude.ai as an artifact with capabilities `{room:{}, db:{}}`.
+### Release flow (https://riyal.mhaddad.dev)
 
-## vps/ — self-hosting
-- `server.js` (Node ≥18 + ws) replaces claude.ai's room/db; `shim.js` is the browser adapter.
-- `python3 vps/build_vps.py` regenerates `vps/public/index.html` from `game/index.html` (build the game first).
-- Deploy instructions: `vps/HANDOFF.md`.
-- Install as app: the VPS page has a web app manifest, icons and a service worker (`public/manifest.webmanifest`, `public/sw.js`), so it can be installed on phones and desktop and opens offline for pass-and-play. Needs HTTPS (or localhost). Icons are rendered from `icons/icon.svg` by `make_icons.py`. Details: "Install as app" in `vps/HANDOFF.md`.
+The live site runs as the stack `riyal` on the mhaddad.dev VPS. `deploy.sh` reaches it over SSH (`vps-apps`), so Tailscale must be on.
 
-## print/ — printable PDF generators (Python + headless Chrome via Playwright)
-- `build.py` (base money/deeds design), `kit.py` + `kit.css` (full print-and-play kit, modes en/ar/both), `icons.py` (land drawings),
-  `lands_exact.py` (official-size deeds 5.7×8.9 cm with mortgaged backs; arg = back shift mm, negative = right),
-  `deck_one.py` (Chance/Community 7.6×3.8 cm, one sheet per deck; args: ch|cc [backShiftMm]), `tiles.py` (board-space cutouts),
-  `cards_money.py` (money pack + print guide), `board_only.py` (single-sheet A3 / 50 cm boards), `render2.py` (HTML → PDF),
-  `lid_heritage.py` (vintage box-lid label).
-- Paths are relative to `print/`; HTML/PDF outputs are written there. One-time setup for PDFs:
-  `cd print && npm i @fontsource/cairo @fontsource/playfair-display @fontsource/reem-kufi && python3 -m venv .venv && .venv/bin/pip install playwright && .venv/bin/python -m playwright install chromium`
-  then run scripts with `.venv/bin/python`, e.g. `.venv/bin/python kit.py both && .venv/bin/python render2.py $PWD/kit_both.html $PWD/kit_both.pdf`.
+1. Rebuild after game changes: `python3 game/build.py && python3 vps/build_vps.py`.
+2. Commit and `git push origin main`. GitHub Actions runs the server tests and pushes a test image `ghcr.io/haddadmj/riyal:sha-<commit>`. It is not deployed.
+3. Release: `git tag v1.2 && git push origin v1.2`. The action pushes the image as `v1.2` and `latest`.
+4. When the action is green, run `vps/deploy.sh`. It deploys the newest version tag (or the one you name: `vps/deploy.sh v1.2`). It copies `compose.yaml`, writes `TAG=` into the stack's `.env`, pulls the image and restarts. If the tag doesn't exist, the pull fails and the running container stays as it is.
+5. Roll back: `vps/deploy.sh v1.1` (`git tag` lists versions).
+6. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
 
-## print/blender/ — 3D model of the board and box (Blender 5.3)
-- `board_fold.blend`, three scenes: `Scene` (quarter-folding board), `GameBox` (green box, standing money grooves),
-  `GameBox_Heritage` (light-wood box like a nostalgia edition: notched dividers hold notes upright, one denomination per notch).
-- Textures are PNGs in the same folder, screenshotted from the print HTML: `board_face.png` (`.board` of `kit_both.html`),
-  `lid_heritage.png` (`#lid` of `lid_heritage.html`), `notes/note_*.png` (one `.note` per denomination). Regenerate them after design changes. Textures, renders and videos are not in git (see `.gitignore`); regenerate the textures before opening the `.blend` on a fresh clone.
-- `riyal_estate_full_long.mp4` (100 s): box opens, board unfolds, 16 notes per notch, SR 1,500 dealt to 4 players, tokens on GO, decks and dice placed.
+On the server, the admin password is `ADMIN_TOKEN=` in `~/stacks/riyal/.env` (not in git). Room data and game settings are in `~/stacks/riyal/state/data/docs.json`.
+
+### A new VPS
+
+1. Point the domain's DNS at the VPS and install Docker and nginx.
+2. Copy `vps/compose.yaml` to a folder on the server, then:
+   ```bash
+   mkdir -p state/data
+   echo "ADMIN_TOKEN=$(openssl rand -hex 16)" > .env
+   docker compose up -d
+   curl -s 127.0.0.1:4042/healthz          # -> ok
+   ```
+3. Add an nginx site that forwards to `127.0.0.1:4042` with the WebSocket upgrade headers, then run `certbot --nginx -d your.domain`.
+
+`vps/HANDOFF.md` has the full guide: nginx config, the systemd alternative without Docker, checks to run, and troubleshooting.

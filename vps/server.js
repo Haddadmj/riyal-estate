@@ -11,7 +11,7 @@ try { docs = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) } catch (e) {
   // unreadable file: keep it aside for recovery instead of overwriting it on the next save
   if (e.code !== 'ENOENT') { const bad = DOCS_FILE + '.bad-' + Date.now(); fs.renameSync(DOCS_FILE, bad); console.error('docs.json unreadable, moved to', bad) } docs = {} }
 const prune = () => { const cutoff = Date.now() - ROOM_TTL_DAYS * 864e5; let n = 0;
-  for (const k of Object.keys(docs)) if ((docs[k].at || 0) < cutoff) { delete docs[k]; n++ } if (n) persist() };
+  for (const k of Object.keys(docs)) if (k !== 'config' && (docs[k].at || 0) < cutoff) { delete docs[k]; n++ } if (n) persist() };
 let saveT = null;
 const saveNow = () => { clearTimeout(saveT); saveT = null; const tmp = DOCS_FILE + '.tmp';
   try { fs.writeFileSync(tmp, JSON.stringify(docs)); fs.renameSync(tmp, DOCS_FILE) } catch (e) { console.error('save failed', e) } };
@@ -31,7 +31,8 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok') }
-  if (req.url === '/admin' || req.url === '/admin?json' || req.url === '/admin/delete') return admin(req, res);
+  if (req.url === '/admin' || req.url === '/admin?json' || req.url === '/admin/delete' || req.url === '/admin/config') return admin(req, res);
+  if (req.url === '/config.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); return res.end(JSON.stringify(docs.config ? docs.config.data : {})) }
   let p; try { p = decodeURIComponent((req.url || '/').split('?')[0]) } catch (e) { res.writeHead(400); return res.end() }
   if (p === '/') p = '/index.html';
   const f = path.join(PUB, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
@@ -48,6 +49,38 @@ function deleteRoom(code) {   // the room, its seat claims and its dice log; con
   docs['gone/' + code] = { data: {}, at: Date.now() };
   for (const [w, sid] of docSubs.get(k) || []) send(w, { t: 'doc', sub: sid, data: null });
   persist(); return true }
+// game settings for the setup screens: docs['config'] (never pruned), served at /config.json; none saved = the game's built-ins.
+// DEF_CFG mirrors those built-ins (PRESETS, LENS, CASHES, RDEF in game/src): keep them in step. Seats: h people + c computers at level lvl.
+const RK = [['jp', 'Rest Stop jackpot'], ['ev', 'Build evenly'], ['go2', 'Double salary on GO'], ['auc', 'Auction declined lands'], ['jr', 'No rent while in Jail']];
+const SEATS = 8, MAX_PRESETS = 12, LVLS = ['easy', 'normal', 'hard'];   // SEATS = MAXP in game/src/00_base.js
+const DEF_CFG = { lengths: [20, 30, 0], cash: [1000, 1500, 2000], rules: { cash: 1500, jp: false, go2: false, auc: true, jr: false, ev: true }, presets: [
+  { en: 'You vs 1 normal computer', ar: 'أنت ضد كمبيوتر عادي', h: 1, c: 1, lvl: 'normal', limit: 0 },
+  { en: 'You vs hard computer', ar: 'أنت ضد كمبيوتر صعب', h: 1, c: 1, lvl: 'hard', limit: 0 },
+  { en: 'Hard mode · 3 hard computers', ar: 'الوضع الصعب · ٣ كمبيوتر صعب', h: 1, c: 3, lvl: 'hard', limit: 0, hr: { cash: 1000, auc: false } },
+  { en: 'Full table · computers', ar: 'طاولة كاملة · كمبيوتر', h: 1, c: 7, lvl: 'normal', limit: 0 },
+  { en: 'Full table · friends', ar: 'طاولة كاملة · أصدقاء', h: 8, c: 0, lvl: 'normal', limit: 0 },
+  { en: 'Party · 20 rounds', ar: 'حفلة · ٢٠ جولة', h: 4, c: 0, lvl: 'normal', limit: 20, hr: { jp: true, go2: true } }] };
+const gameCfg = () => (docs.config && docs.config.data.lengths) ? docs.config.data : DEF_CFG;
+function parseCfg(f) {   // f: URLSearchParams from the admin form -> [config, null] or [null, error]
+  const num = (s, lo, hi) => { const n = Number(s); return s !== '' && s != null && Number.isInteger(n) && n >= lo && n <= hi ? n : NaN };
+  const list = (s, lo, hi) => [...new Set(String(s || '').split(/[\s,]+/).filter(Boolean).map(x => num(x, lo, hi)))];
+  const lengths = list(f.get('lengths'), 0, 200), cash = list(f.get('cash'), 100, 100000);
+  if (!lengths.length || lengths.length > 6 || lengths.some(isNaN)) return [null, 'Game lengths: 1 to 6 whole numbers from 0 (until bankruptcy) to 200.'];
+  if (!cash.length || cash.length > 6 || cash.some(isNaN)) return [null, 'Starting cash: 1 to 6 whole numbers from 100 to 100000.'];
+  const rules = p => { const r = { cash: num(f.get(p + 'cash'), 100, 100000) }; for (const [k] of RK) r[k] = f.get(p + k) === 'on'; return r };
+  const def = rules('r_'); if (!cash.includes(def.cash)) return [null, 'Default starting cash must be one of the starting cash choices.'];
+  const presets = [];
+  for (let i = 0; i < MAX_PRESETS + 2; i++) { const p = 'p' + i + '_', en = String(f.get(p + 'en') || '').trim().slice(0, 40); if (!en) continue;
+    const h = num(f.get(p + 'h'), 1, SEATS), c = num(f.get(p + 'c'), 0, SEATS - 1), lvl = f.get(p + 'lvl'), limit = num(f.get(p + 'len'), 0, 200), hr = rules(p);
+    if (isNaN(h) || isNaN(c) || h + c < 2 || h + c > SEATS) return [null, `Preset "${en}": at least 1 person, 2 to ${SEATS} seats in all.`];
+    if (!LVLS.includes(lvl)) return [null, `Preset "${en}": unknown computer level.`];
+    if (isNaN(limit) || isNaN(hr.cash)) return [null, `Preset "${en}": pick a game length and a starting cash.`];
+    // a value the lists above no longer offer (edited in the same save) moves to the nearest one left
+    const near = (L, v) => L.reduce((b, x) => Math.abs(x - v) < Math.abs(b - v) ? x : b);
+    hr.cash = near(cash, hr.cash);
+    presets.push({ en, ar: String(f.get(p + 'ar') || '').trim().slice(0, 40) || en, h, c, lvl, limit: lengths.includes(limit) ? limit : near(lengths.filter(Boolean).length ? lengths.filter(Boolean) : lengths, limit), hr }) }
+  if (presets.length > MAX_PRESETS) return [null, `At most ${MAX_PRESETS} presets.`];
+  return [{ lengths, cash, rules: def, presets }, null] }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 function adminRooms() {
   const out = [];
@@ -63,11 +96,17 @@ function adminRooms() {
 function admin(req, res) {
   const [, b64 = ''] = (req.headers.authorization || '').split(' '), cred = Buffer.from(b64, 'base64').toString();
   if (!ADMIN || !crypto.timingSafeEqual(hash(cred), hash(ADMIN_USER + ':' + ADMIN))) { res.writeHead(ADMIN ? 401 : 404, ADMIN ? { 'www-authenticate': 'Basic realm="riyal admin"' } : {}); return res.end() }
-  if (req.url === '/admin/delete') {
+  if (req.url === '/admin/delete' || req.url === '/admin/config') {
     // browsers resend Basic auth on cross-site posts: only accept a form posted from this page
     const site = req.headers['sec-fetch-site'], org = req.headers.origin;
-    if (req.method !== 'POST' || (site && site !== 'same-origin') || (org && new URL(org).host !== req.headers.host)) { res.writeHead(403); return res.end() }
-    let body = ''; req.on('data', c => { body += c; if (body.length > 200) req.destroy() });
+    if (req.method !== 'POST' || (site && site !== 'same-origin') || (org && (() => { try { return new URL(org).host } catch (e) { return null } })() !== req.headers.host)) { res.writeHead(403); return res.end() }   // Origin: null must not throw
+    let body = ''; req.on('data', c => { body += c; if (body.length > 32768) req.destroy() });
+    if (req.url === '/admin/config') return req.on('end', () => { const f = new URLSearchParams(body);
+      if (f.get('reset') != null) { delete docs.config; persist(); res.writeHead(303, { location: '/admin#settings' }); return res.end() }
+      const [cfg, error] = parseCfg(f);
+      if (cfg) { docs.config = { data: cfg, at: Date.now() }; persist(); res.writeHead(303, { location: '/admin#settings' }); return res.end() }
+      res.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not saved</title><body style="font:15px system-ui;margin:16px;background:#0b1612;color:#e9efe9"><h2>Not saved</h2><p>${esc(error)}</p><p>Use your browser's Back button: your edits are still in the form.</p>`) });
     return req.on('end', () => { const code = new URLSearchParams(body).get('code') || '';
       if (/^[A-Z0-9-]{3,16}$/.test(code)) deleteRoom(code); res.writeHead(303, { location: '/admin' }); res.end() }) }
   const list = adminRooms(), h = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
@@ -77,14 +116,43 @@ function admin(req, res) {
   const rows = list.map(r => `<tr><td><b>${esc(r.code)}</b></td><td>${esc(r.status)}</td><td>${+r.round}</td><td>${+r.online}</td><td>${esc(ago(r.updated))} ago</td><td><a href="/?join=${esc(r.code)}" target="_blank">Join</a>
     <form method="post" action="/admin/delete"><input type="hidden" name="code" value="${esc(r.code)}"><button>Delete</button></form></td><td>${r.players.map(p =>
     `${esc(p.name)}${p.cpu ? ' (cpu)' : p.seated ? '' : ' (open)'}${p.out ? ' — out' : ` · SR ${+p.cash}`}`).join('<br>')}</td></tr>`).join('');
+  const G = gameCfg(), opts = (L, cur, lbl = v => v) => L.map(v => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(lbl(v))}</option>`).join('');
+  const lenLbl = v => v ? v + ' rounds' : 'Until bankruptcy';
+  const ruleBoxes = (p, r) => RK.map(([k, l]) => `<label><input type="checkbox" name="${p + k}"${r[k] ? ' checked' : ''}> ${l}</label>`).join('');
+  const card = (P, i) => { const p = 'p' + i + '_', r = { ...G.rules, ...(P.hr || {}) };
+    return `<fieldset class="pre"><legend>${P.en ? esc(P.en) : 'New preset'}</legend><div class="row">
+<label>Name (English)<input name="${p}en" value="${esc(P.en || '')}" maxlength="40" placeholder="${P.en ? '' : 'Leave empty to skip'}"></label>
+<label>Name (Arabic)<input name="${p}ar" dir="rtl" value="${esc(P.ar || '')}" maxlength="40"></label></div><div class="row">
+<label>People<input type="number" name="${p}h" min="1" max="${SEATS}" value="${+(P.h ?? 1)}"></label>
+<label>Computers<input type="number" name="${p}c" min="0" max="${SEATS - 1}" value="${+(P.c ?? 1)}"></label>
+<label>Computer level<select name="${p}lvl">${opts(LVLS, P.lvl || 'normal')}</select></label>
+<label>Game length<select name="${p}len">${opts(G.lengths, P.limit ?? 0, lenLbl)}</select></label>
+<label>Starting cash<select name="${p}cash">${opts(G.cash, r.cash, v => 'SR ' + v)}</select></label></div>
+<div class="row chk">${ruleBoxes(p, r)}</div>${P.en ? '<p class="m">Clear the English name to delete this preset.</p>' : ''}</fieldset>` };
+  const settings = `<h2 id="settings">Game settings</h2><p class="m">${docs.config ? 'Custom settings, saved ' + esc(ago(new Date(docs.config.at).toISOString())) + ' ago.' : 'Built-in settings (nothing saved yet).'} New games use them; games already running keep their rules. Players get them on their next page load.</p>
+<form method="post" action="/admin/config" class="cfg"><fieldset><legend>Choices on the setup screen</legend><div class="row">
+<label>Game lengths, in rounds (0 = until bankruptcy)<input name="lengths" value="${esc(G.lengths.join(', '))}" required pattern="[0-9 ,]+"></label>
+<label>Starting cash choices, SR<input name="cash" value="${esc(G.cash.join(', '))}" required pattern="[0-9 ,]+"></label></div></fieldset>
+<fieldset><legend>Default house rules</legend><div class="row"><label>Starting cash<select name="r_cash">${opts(G.cash, G.rules.cash, v => 'SR ' + v)}</select></label></div><div class="row chk">${ruleBoxes('r_', G.rules)}</div></fieldset>
+<h3>Presets</h3><p class="m">Shown as one-tap quick starts on the home screen and as chips on the setup screens. Each preset keeps its own rules. New values in the lists above appear here after you save; a preset whose length or cash you removed moves to the nearest one left.</p>
+${[...G.presets, ...(G.presets.length < MAX_PRESETS ? [{}] : [])].map(card).join('')}
+<div class="bar"><button class="save">Save settings</button> <button class="alt" name="reset" value="1" formnovalidate>Reset to built-in</button></div></form>`;
   const nonce = crypto.randomBytes(16).toString('base64');
   res.writeHead(200, { ...h, 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY',
     'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'` });
   res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riyal Estate · rooms</title>
-<style nonce="${nonce}">body{font:15px system-ui;margin:16px;background:#0b1612;color:#e9efe9}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #2b3d36;text-align:left;vertical-align:top}th{color:#9fb2aa;font-weight:600}a{color:#f0c040}form{margin:6px 0 0}button{background:#8b1e1e;color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}.m{color:#9fb2aa}</style>
-<script nonce="${nonce}">addEventListener('submit', e => { if (!confirm('Delete room ' + e.target.code.value + '? Players in it are sent out. This cannot be undone.')) e.preventDefault() })</script>
+<style nonce="${nonce}">body{font:15px system-ui;margin:16px;background:#0b1612;color:#e9efe9}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #2b3d36;text-align:left;vertical-align:top}th{color:#9fb2aa;font-weight:600}a{color:#f0c040}form{margin:6px 0 0}button{background:#8b1e1e;color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}.m{color:#9fb2aa}
+.cfg{max-width:900px}.cfg fieldset{border:1px solid #2b3d36;border-radius:10px;padding:10px 14px;margin:0 0 12px}.cfg legend{color:#f0c040;font-weight:600;padding:0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;margin:6px 0}.row label{display:flex;flex-direction:column;justify-content:flex-end;gap:4px;color:#9fb2aa;font-size:13px;flex:1 1 150px;max-width:340px}
+.row.chk label{flex-direction:row;align-items:center;color:#e9efe9;font-size:14px;flex:0 1 auto}
+.cfg input:not([type=checkbox]),.cfg select{background:#13241e;color:#e9efe9;border:1px solid #2b3d36;border-radius:6px;padding:7px 8px;font:inherit}.cfg input:focus,.cfg select:focus{outline:2px solid #f0c040;outline-offset:1px}
+.bar{position:sticky;bottom:0;background:#0b1612;padding:10px 0;border-top:1px solid #2b3d36}.cfg .save{background:#0d5a48;padding:9px 18px;font-weight:600}.cfg .alt{background:#2b3d36;padding:9px 14px}
+.cfg .pre .m{margin:4px 0 0;font-size:13px}h2{margin-top:28px}</style>
+<script nonce="${nonce}">addEventListener('submit', e => { const r = e.submitter && e.submitter.name === 'reset';
+  if (e.target.code ? !confirm('Delete room ' + e.target.code.value + '? Players in it are sent out. This cannot be undone.') : r && !confirm('Reset all game settings to the built-in ones?')) e.preventDefault() })</script>
 <h2>Open rooms (${list.length})</h2><p class="m">Not ended. Online = devices connected now. Rooms untouched for ${ROOM_TTL_DAYS} days are removed (checked hourly).</p>
-<table><tr><th>Room</th><th>Status</th><th>Round</th><th>Online</th><th>Last move</th><th></th><th>Players</th></tr>${rows || '<tr><td colspan=7>No open rooms</td></tr>'}</table>`);
+<table><tr><th>Room</th><th>Status</th><th>Round</th><th>Online</th><th>Last move</th><th></th><th>Players</th></tr>${rows || '<tr><td colspan=7>No open rooms</td></tr>'}</table>
+${settings}`);
 }
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG });
 const docSubs = new Map(), colSubs = new Map(), rooms = new Map();  // path -> Set<[ws,subId]> ; room -> Map<ws,{id,presence}>
