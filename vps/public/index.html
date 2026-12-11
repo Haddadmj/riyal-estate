@@ -151,10 +151,12 @@ body.l-ar .acts button .ar,body.l-en .acts button .en{display:inline}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:14px;z-index:50}
 .ov.show{display:flex}
 /* page behind a popup does not scroll; scrolling inside the popup stops at its ends */
-html:has(.ov.show),html:has(.ov.show) body{overflow:hidden}.ov{overscroll-behavior:contain}.mod{overscroll-behavior:contain}
+html:has(.ov.show),html:has(.ov.show) body{overflow:hidden}html:has(.ov.peek),html:has(.ov.peek) body{overflow:auto}
+.ov.peek{background:transparent;pointer-events:none}.ov.peek .mod{display:none}  /* Show board: dialog hidden, page scrolls, hover shows deeds */
+#unpeek{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:var(--gold);color:#1b1404;padding:10px 24px;box-shadow:0 8px 24px rgba(0,0,0,.4)}#unpeek[hidden]{display:none}.ov{overscroll-behavior:contain}.mod{overscroll-behavior:contain}
 .mod{background:var(--card);color:var(--ink);border-radius:18px;border:2px solid var(--gold);max-width:440px;width:100%;max-height:92vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 .mod h3{margin:0 0 10px;font:900 22px/1.15 "Playfair Display",serif}.mod h3 .ar{display:block;font:700 20px "Reem Kufi",Cairo}
-.mb{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.mb button{flex:1 1 auto;background:var(--felt);color:#fff}.mb button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.mb{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.mb button{flex:1 1 auto;background:var(--felt);color:#fff}.mb button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}.mb button.warn{background:var(--red);color:#fff}.meta.off{color:var(--red);font-weight:700}
 .deed{border:2px solid #111;border-radius:10px;overflow:hidden;background:#fffdf8;color:#14211c}
 .dh{padding:10px;text-align:center;border-bottom:2px solid #111}.dh .t{font-size:11px;letter-spacing:.12em;font-weight:700}
 .dh .n{font:900 24px/1.1 "Playfair Display",serif;text-transform:uppercase}.dh .a{font:700 20px/1.3 "Reem Kufi",Cairo}
@@ -184,9 +186,10 @@ html:has(.ov.show),html:has(.ov.show) body{overflow:hidden}.ov{overscroll-behavi
 .setp{display:grid;grid-template-columns:auto minmax(96px,1fr) auto;gap:8px;align-items:center;margin:8px 0}
 .tkb{width:34px;height:34px;padding:0;min-height:0;cursor:pointer}.tkb[aria-expanded=true]{outline:3px solid var(--gold)}
 .tkm{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 8px 42px}.tkm .pc{width:40px;height:40px;padding:0;min-height:0;cursor:pointer}.tkm .pc[aria-pressed=true]{outline:3px solid var(--gold)}
-.setp select{font:inherit;font-size:16px;min-height:44px;max-width:44vw;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 8px}
+.setp>button:last-child{max-width:40vw;font-size:13px;padding:6px 10px}
 .mb .pchip[aria-pressed=true]{background:#0d5a48;color:#fff;box-shadow:inset 0 0 0 2px var(--gold)}
 .mb.stk{position:sticky;bottom:-18px;background:var(--card);margin:14px -18px -18px;padding:12px 18px;border-top:1px solid var(--line);z-index:1}  /* Start stays on screen in long setups */
+.sgrid{display:grid;gap:0 28px}@media (min-width:760px){.sgrid{grid-template-columns:1.1fr 1fr;align-items:start}}  /* desktop New game: players left, options right */
 .hrd{margin-top:12px}.hrd summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}.setp input{font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .tgl{background:var(--line);color:var(--ink);font-size:14px}.tgl[aria-pressed=true]{background:#0d5a48;color:#fff}
 /* option chips (game length, house rules, presets): compact, wrap several per row; two-language text stacks */
@@ -343,13 +346,15 @@ const hrN=()=>Object.keys(RDEF).filter(k=>HR[k]!==RDEF[k]).length;
 const hrUI=()=>`<details class="hrd" ${HRO?'open':''}><summary><b>${T('House rules','قواعد إضافية')}</b> <span class="meta">${hrN()?T(hrN()+' changed',a(hrN())+' معدّلة'):T('standard','القياسية')}</span></summary><div class="mb">${[1000,1500,2000].map(v=>`<button class="tgl" data-act="hrc${v}" aria-pressed="${HR.cash===v}">${T('Start '+sr(v),'البداية '+sa(v))}</button>`).join('')}</div><div class="mb">${[['jp','Rest Stop jackpot','جائزة الاستراحة'],['ev','Build evenly','البناء بالتساوي'],['go2','Double salary on GO','راتب مضاعف على انطلق'],['auc','Auction declined lands','مزاد على الأرض المتروكة'],['jr','No rent while in Jail','لا إيجار للمالك السجين']].map(([k,e,r])=>`<button class="tgl" data-act="hr${k}" aria-pressed="${HR[k]}">${T(e,r)}</button>`).join('')}</div></details>`;
 const shufBtn=()=>`<div class="mb"><button class="tgl" data-act="shuf" aria-pressed="${SHUF}">${T('Shuffle play order','ترتيب لعب عشوائي')}</button></div>`;
 // token picker shared by local setup (acts tk/tp) and online create (acts nettk/nettp)
-let TKPICK=-1;const tokOf=(c,k)=>c.t??k;
+let TKPICK=-1;const tokOf=(c,k)=>c.t??k,colOf=(c,k)=>c.c??k;  // c.t token, c.c colour (index into PCOL); default: seat number
+const freeCol=list=>PCOL.findIndex((_,i)=>!list.some((c,j)=>colOf(c,j)===i));
 const freeTok=list=>D.toks.findIndex((_,t)=>!list.some((c,j)=>tokOf(c,j)===t));
-const tokCell=(list,k,pre)=>`<button class="pc tkb" data-act="${pre}tk${k}" style="background:${PCOL[k]}" aria-expanded="${TKPICK===k}" title="Choose token · اختر القطعة" aria-label="Choose token">${D.toks[tokOf(list[k],k)]}</button>`;
-const tokMenu=(list,k,pre)=>TKPICK!==k?'':`<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>`<button class="pc" data-act="${pre}tp${t}" style="background:${PCOL[k]}" aria-pressed="${tokOf(list[k],k)===t}">${s}</button>`).join('')}</div>`;
+const tokCell=(list,k,pre)=>`<button class="pc tkb" data-act="${pre}tk${k}" style="background:${PCOL[colOf(list[k],k)]}" aria-expanded="${TKPICK===k}" title="Token and colour · القطعة واللون" aria-label="Choose token and colour">${D.toks[tokOf(list[k],k)]}</button>`;
+const tokMenu=(list,k,pre)=>TKPICK!==k?'':`<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>`<button class="pc" data-act="${pre}tp${t}" style="background:${PCOL[colOf(list[k],k)]}" aria-pressed="${tokOf(list[k],k)===t}">${s}</button>`).join('')}</div><div class="tkm" role="group" aria-label="Colours">${PCOL.map((c,i)=>`<button class="pc" data-act="${pre}cp${i}" style="background:${c}" aria-pressed="${colOf(list[k],k)===i}" aria-label="${tl('Colour '+(i+1),'اللون '+a(i+1))}"></button>`).join('')}</div>`;
+function pickCol(list,i){const k=TKPICK,o=list.findIndex((c,j)=>j!==k&&colOf(c,j)===i);if(o>=0)list[o].c=colOf(list[k],k);list[k].c=i} // taken colour: the two seats swap; the menu stays open
 function pickTok(list,t){const k=TKPICK,o=list.findIndex((c,j)=>j!==k&&tokOf(c,j)===t);if(o>=0)list[o].t=tokOf(list[k],k);list[k].t=t;TKPICK=-1} // taken token: the two seats swap
 function newState(cfg,cfgLimit=0,rules=RDEF){
- return {pl:cfg.map((c,i)=>({n:c.n,cpu:c.cpu,lvl:c.lvl||'normal',dev:c.dev||null,cash:rules.cash,pos:0,jail:false,jt:0,free:[],out:false,col:PCOL[c.k??i],tok:c.t??c.k??i})),
+ return {pl:cfg.map((c,i)=>({n:c.n,cpu:c.cpu,lvl:c.lvl||'normal',dev:c.dev||null,cash:rules.cash,pos:0,jail:false,jt:0,free:[],out:false,col:PCOL[c.c??c.k??i],tok:c.t??c.k??i})),
   own:Array(40).fill(-1),h:Array(40).fill(0),m:Array(40).fill(false),cur:0,ph:'roll',again:false,dbl:0,dice:[3,4],
   decks:{ch:shuffle([...Array(16).keys()]),cc:shuffle([...Array(16).keys()])},log:[],bh:32,bt:12,debt:null,pend:null,offer:null,over:false,msg:null,round:1,limit:cfgLimit,rules:{...rules},pot:0,trade:null,decl:{},seq:0,
   stat:cfg.map(()=>({rentIn:0,rentOut:0,buys:0,builds:0,trades:0,auctions:0,jail:0,go:0})),hist:[cfg.map(()=>rules.cash)]};
@@ -711,7 +716,7 @@ function showTrade(){const t=S.trade;if(!t)return;const A=S.pl[t.from],B=S.pl[t.
  const box=(p,ids,c)=>`<div><b>${nm(p)}</b> ${T('gives','يعطي')}<ul>${ids.map(i=>`<li>${D.sp[i].en} <span class="ar">${D.sp[i].ar}</span>${S.m[i]?' · '+T('mortgaged','مرهون'):''}</li>`).join('')}${c?`<li>${M(c)}</li>`:''}${!ids.length&&!c?`<li>${T('nothing','لا شيء')}</li>`:''}</ul></div>`;
  open(`<h3>${T('Trade offer','عرض تبادل')}</h3><p>${T(`${nm(A)} proposes a trade to ${nm(B)}.`,`${nm(A)} يعرض صفقة على ${nm(B)}.`)}</p>
  <div class="tr-sum">${box(A,t.give,t.cashGive)}<div class="arrow">⇄</div>${box(B,t.get,t.cashGet)}</div>
- ${feeLine(t)}${me?(NET.on?'':`<p class="meta">${T(`Hand the device to ${nm(B)} to decide.`,`أعطِ الجهاز لـ${nm(B)} ليقرّر.`)}</p>`)+`<div class="mb"><button data-act="tyes">${T('Accept','قبول')}</button><button class="alt" data-act="tcounter">${T('Counter-offer','عرض مضاد')}</button><button class="alt" data-act="tno">${T('Decline','رفض')}</button></div>`:`<p><b>${B.cpu?T(`${nm(B)} is thinking…`,`${nm(B)} يفكّر…`):waitTxt(t.to)}</b></p>${!A.cpu&&NET.mine(t.from)?`<div class="mb"><button class="alt" data-act="tcancel">${T('Withdraw offer','اسحب العرض')}</button></div>`:''}`}`,'trade')}
+ ${peekBtn()}${feeLine(t)}${me?(NET.on?'':`<p class="meta">${T(`Hand the device to ${nm(B)} to decide.`,`أعطِ الجهاز لـ${nm(B)} ليقرّر.`)}</p>`)+`<div class="mb"><button data-act="tyes">${T('Accept','قبول')}</button><button class="alt" data-act="tcounter">${T('Counter-offer','عرض مضاد')}</button><button class="alt" data-act="tno">${T('Decline','رفض')}</button></div>`:`<p><b>${B.cpu?T(`${nm(B)} is thinking…`,`${nm(B)} يفكّر…`):waitTxt(t.to)}</b></p>${!A.cpu&&NET.mine(t.from)?`<div class="mb"><button class="alt" data-act="tcancel">${T('Withdraw offer','اسحب العرض')}</button></div>`:''}`}`,'trade')}
 
 // trade builder for the current human player
 let TB=null;
@@ -732,7 +737,7 @@ function showBuilder(){const me=TB.from,P0=S.pl[me],Q=S.pl[TB.to];
  <div class="tb-cols"><div class="tb-col"><h4>${T('You give','تعطي')}</h4>${rows(me,TB.give,'trg')}${cash('g',TB.cg,P0.cash)}</div>
  <div class="tb-col"><h4>${T(`${nm(Q)} gives`,`${nm(Q)} يعطي`)}</h4>${rows(TB.to,TB.get,'trt')}${cash('t',TB.ct,Q.cash)}</div></div>
  ${fl}<p class="meta">${T('Properties in colour sets with buildings can\'t be traded. Mortgages stay with the property; whoever receives a mortgaged property pays the bank 10% of its mortgage.','لا يمكن تبادل عقارات من مجموعة فيها مبانٍ. يبقى الرهن مع العقار، ومن يستلم عقارًا مرهونًا يدفع للبنك ١٠٪ من قيمة رهنه.')}</p>
- <div class="mb"><button data-act="trgo" ${empty?'disabled':''}>${TB.counter?T('Send counter-offer','أرسل العرض المضاد'):T('Propose','اعرض الصفقة')}</button><button class="alt" data-act="trx">${T('Cancel','إلغاء')}</button></div>`,'tradeb')}
+ ${peekBtn()}<div class="mb"><button data-act="trgo" ${empty?'disabled':''}>${TB.counter?T('Send counter-offer','أرسل العرض المضاد'):T('Propose','اعرض الصفقة')}</button><button class="alt" data-act="trx">${T('Cancel','إلغاء')}</button></div>`,'tradeb')}
 
 EXT_ACTS.push((x,b)=>{
  if(!S)return false;
@@ -826,6 +831,9 @@ function recap(){if(S.ph!=='roll'||S.again||P().cpu||!NET.mine(S.cur))return [];
 const cellLbl=i=>{const s=D.sp[i],o=S.own[i],on=S.pl.filter((q,k)=>!q.out&&(VIS[k]??q.pos)===i);
  return [tl(s.en,s.ar),o>=0&&tl('owner '+S.pl[o].n,'المالك '+S.pl[o].n),S.m[i]&&tl('mortgaged','مرهون'),S.h[i]&&(S.h[i]===5?tl('hotel','فندق'):tl(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل')),on.length&&tl('here: ','هنا: ')+on.map(q=>q.n).join(lang==='ar'?'، ':', ')].filter(Boolean).join(lang==='ar'?'، ':', ')};
 let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1'}catch(e){} // ACTF: keep focus on the action buttons; RET: focus to restore when a dialog closes
+// trade dialogs: hide the dialog to look at the board, then come back to it
+const peekBtn=()=>`<div class="mb"><button class="alt" data-act="peek">${T('Show board','اعرض اللوحة')}</button></div>`;
+document.addEventListener('click',e=>{if(!$('ov').classList.contains('peek')||e.target.closest('#unpeek'))return;e.stopImmediatePropagation();e.preventDefault()},true);  // while peeking, only "Back" works
 // short notice at the bottom of the screen, e.g. a computer's answer to your trade
 function toast(en,ar){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}
  t.innerHTML=T(en,ar);t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3500)}
@@ -862,7 +870,7 @@ function render(){
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+(n===1?' land':' lands'),n?a(n)+' عقار':'لا عقارات')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4||(S.pl.length>3&&matchMedia('(min-width:960px)').matches));  // side column: 4 compact cards fit without scrolling
 $('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
-  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
+  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${NET.on&&!q.cpu&&q.dev&&!q.out&&away(q)?`<span class="meta off">${T('Offline','غير متصل')}</span>`:''}${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} ${props.length===1?'property':'properties'} · worth ${sr(worth(q))}`,`${props.length?a(props.length)+' عقار':'لا عقارات'} · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
@@ -880,12 +888,12 @@ function go(){const pub=S&&!NET.applying;if(pub)S.seq=(S.seq||0)+1;save();if(pub
 // ---------- modals ----------
 function open(h,k){if(!$('ov').classList.contains('show')){const ae=document.activeElement;RET=ae&&ae!==document.body?{el:ae,act:ae.dataset&&ae.dataset.act,acts:!!ae.closest('#acts')}:null}
  const md=$('mod'),same=!!k&&$('ov').dataset.k===k&&$('ov').classList.contains('show'),top=md.scrollTop,act=document.activeElement&&md.contains(document.activeElement)&&document.activeElement.dataset.act;
- $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
+ $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction','setup'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
  const hd=md.querySelector('h3,h4,.dh .n');if(hd){hd.id=hd.id||'modh';md.setAttribute('aria-labelledby',hd.id)}else md.removeAttribute('aria-labelledby');
  const first=()=>md.querySelector('button:not([disabled]),input');
  if(same){const f=act&&(md.querySelector(`[data-act="${act}"]:not([disabled])`)||first());if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
  const f=first();if(f&&!(f.tagName==='INPUT'&&matchMedia('(pointer:coarse)').matches))f.focus()}  // don't pop the phone keyboard on open
-function close(){const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
+function close(){$('ov').classList.remove('peek');{const u=$('unpeek');if(u)u.hidden=true}const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
  const r=RET;RET=null;if(r&&r.el.isConnected&&!r.el.disabled)r.el.focus({preventScroll:true});else if(r&&r.acts)ACTF=r.act||''}
 function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
  if(s.t==='p'){cur=S&&o>=0?(S.h[i]?S.h[i]+1:mono(o,s.g)?1:0):-1;
@@ -953,17 +961,12 @@ function freshSetup(o,p){PRESEL=-1;const n=[0,0],LN=o?[]:lastNames();
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
 const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}" aria-pressed="${PRESEL===i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
 const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="${tl('Preset name','اسم الإعداد')}"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
-// seat type picker: human / friend or a computer level; change events handled below
-const lvlSel=(c,k,net,dis)=>`<select class="lvl" data-seat="${k}" data-net="${net}" ${dis?'disabled':''} aria-label="${tl('Player '+(k+1)+' type','نوع اللاعب '+a(k+1))}">${[['human',net?'Friend':'Human',net?'صديق':'لاعب'],['easy','Computer · Easy','كمبيوتر · سهل'],['normal','Computer · Normal','كمبيوتر · عادي'],['hard','Computer · Hard','كمبيوتر · صعب']].map(([v,e,r])=>`<option value="${v}" ${(c.cpu?(c.lvl||'normal'):'human')===v?'selected':''}>${tlb(e,r)}</option>`).join('')}</select>`;
-document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('select.lvl'))return;const net=el.dataset.net==='1',k=+el.dataset.seat,v=el.value;
- if(net)netReadCfg();else readNames();const c=(net?NETX.cfg:setup)[k];if(!c)return;c.cpu=v!=='human';c.lvl=c.cpu?v:undefined;
- if(net){if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(k+1),'كمبيوتر '+a(k+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');TKPICK=-1;showOnline()}else showSetup()});
-function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}">${lvlSel(c,k,0)}</div>${tokMenu(setup,k,'')}`).join('');
- open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
+function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
+ open(`<h3>${T('New game','لعبة جديدة')}</h3><div class="sgrid"><div>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
- <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
+ </div><div><p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
- ${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
+ </div></div>${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
  <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
@@ -1013,6 +1016,9 @@ document.addEventListener('click',e=>{
   let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
  const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
  if(x==='close'){close();return render()}
+ if(x==='peek'){$('ov').classList.add('peek');let u=$('unpeek');if(!u){u=document.createElement('button');u.id='unpeek';u.dataset.act='unpeek';document.body.appendChild(u)}
+  u.innerHTML=T('Back to the trade','العودة إلى الصفقة');u.hidden=false;markAr();u.focus({preventScroll:true});$('board').scrollIntoView({block:'center',behavior:'smooth'});return}
+ if(x==='unpeek'){$('ov').classList.remove('peek');b.hidden=true;const f=$('mod').querySelector('[data-act=peek]');if(f)f.focus();return}
  if(x==='menu'){const t=b.closest('.top'),o=t.classList.toggle('open');b.setAttribute('aria-expanded',o);return}
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
@@ -1036,7 +1042,9 @@ document.addEventListener('click',e=>{
  if(pm=x.match(/^quick(\d+)$/)){const p=allPresets()[+pm[1]];if(!p)return;if(NET.on&&S&&S.code)return showLobby();if(live)return askRepl();
   freshSetup(QMODE,p);x=QMODE?'netcreate':'start'}  // one tap: create the room / start the game with this preset
  if(x==='rules')return showRules();
- if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
+ if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
+ if(/^cp\d+$/.test(x)&&TKPICK>=0){readNames();pickCol(setup,+x.slice(2));return showSetup()}
+ if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup),c:freeCol(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(x==='start'){readNames();try{localStorage.setItem('spg-names',JSON.stringify(setup.filter(c=>!c.cpu).map(c=>c.n)))}catch(_){}S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
@@ -1282,13 +1290,13 @@ function netTakeover(){if(!NET.on||!NET.host||!S||S.lobby||S.code!==NETX.code||!
  if(ch)go()}
 function netPresence(){if(!NETX.rm)return;const k=S?S.pl.findIndex(p=>p.dev===DEV):-1,v={code:NETX.code,dev:DEV,seat:k,host:NET.host},j=JSON.stringify(v);
  if(j===NETX.lastPres)return;NETX.lastPres=j;NETX.rm.presence({spg:v}).catch(()=>{NETX.lastPres=''})}
-setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host)return netTakeover();if(S.over)return;
+setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host){netTakeover();if(S.pl.some(p=>!p.cpu&&away(p)))render();return}if(S.over)return;
  if(S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();   // host still here: no election
  if(Date.now()-NETX.lastHostSeen<20000)return;
  const here=new Set(NETX.peers.map(p=>p.presence.spg.dev));here.add(DEV);
  const cand=S.pl.find(p=>!p.cpu&&!p.out&&p.dev&&here.has(p.dev));
  if(cand&&cand.dev===DEV){NET.host=true;S.hostDev=DEV;NETX.lastHostSeen=Date.now();
-  say(`The host left — ${nm(cand)}'s device now runs the computer players.`,`غادر المضيف — جهاز ${nm(cand)} يدير الآن لاعبي الكمبيوتر.`);netPresence();go();netClaims()}},5000);
+  say(`The host left — ${nm(cand)} is now hosting.`,`غادر المضيف — ${nm(cand)} هو المضيف الآن.`);toast('You\'re now hosting this game.','أنت الآن مضيف هذه اللعبة.');netPresence();go();netClaims()}},5000);
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
@@ -1324,7 +1332,7 @@ function netPill(){const el=$('netpill');if(!el)return;el.classList.toggle('on',
  const me=S?S.pl.find(p=>p.dev===DEV):null,n=NETX.rm?NETX.peers.length:0;
  el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}`;el.title=me?'You are '+me.n:''}
 const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id="nn${k}" class="nin" value="${esc(c.n)}" maxlength="16" aria-label="Name" ${k===0?'':''}>
- ${lvlSel(c,k,1,k===0)}</div>${tokMenu(NETX.cfg,k,'net')}`;
+ <button class="tgl" data-act="nett${k}" aria-pressed="${!!c.cpu}" ${k===0?'disabled':''}>${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Friend','صديق')}</button></div>${tokMenu(NETX.cfg,k,'net')}`;
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?tl('Player '+(k+1),'لاعب '+a(k+1)):tl('Host','المضيف'))})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
@@ -1359,19 +1367,31 @@ function showLobby(){if(!S||!NET.on)return;
  ${!meSeat&&!NET.host&&S.pl.some(p=>!p.cpu&&!p.dev&&dflt(p.n))?`<input id="njname" class="nin" maxlength="16" value="${esc(myName())}" placeholder="${esc(T('Your name','اسمك').replace(/<[^>]+>/g,' ').trim())}" aria-label="Your name">`:''}
  ${rows}<p class="nerr" id="nerr"></p>
  <div class="mb">${S.lobby&&NET.host?`<button data-act="netstart" ${open1?'disabled':''}>${T(open1?'Waiting for players…':'Start game',open1?'بانتظار اللاعبين…':'ابدأ اللعب')}</button>`:''}
- ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button></div>`,'online')}
+ ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}${NETX.leaveAsk?'':`<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button>`}</div>${NETX.leaveAsk?`<p><b>${T('Leave this game? The computer will play your seat; you can come back with the code.','تغادر هذه اللعبة؟ سيلعب الكمبيوتر مقعدك، ويمكنك العودة بالرمز.')}</b></p><div class="mb"><button class="warn" data-act="netleaveok">${T('Leave','غادر')}</button><button class="alt" data-act="netstay">${T('Stay','ابقَ')}</button></div>`:''}`,'online')}
 EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');if(!ac||ac.innerHTML.trim()||ANIM.on)return;
  if(S.lobby){ac.innerHTML=`<span class="nwait">${T('Waiting for the host to start…','بانتظار المضيف ليبدأ…')}</span>`;return}
- const w=S.pl[actor()];if(w&&!NET.mine(actor()))ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+(w.tko?' (computer playing)':'')+'…','بانتظار '+nm(w)+(w.tko?' (يلعب الكمبيوتر)':'')+'…')}</span>`});
+ const w=S.pl[actor()];if(!w||NET.mine(actor()))return;
+ if(!w.tko&&away(w)){const t=NETX.gone[w.dev],left=t?Math.max(0,Math.ceil((60000-(Date.now()-t))/5000)*5):0;
+  ac.innerHTML=`<span class="nwait">${T(nm(w)+' is offline'+(NET.host&&t?` — the computer plays for them in about ${left} s`:'')+'.',nm(w)+' غير متصل'+(NET.host&&t?` — يلعب الكمبيوتر عنه بعد نحو ${a(left)} ث`:'')+'.')}</span>${NET.host?`<button class="alt" data-act="netplay${actor()}">${T('Play for them now','العب عنه الآن')}</button>`:''}`;return}
+ ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+(w.tko?' (computer playing)':'')+'…','بانتظار '+nm(w)+(w.tko?' (يلعب الكمبيوتر)':'')+'…')}</span>`});
+// back from away: show what happened to this seat while the computer played it
+let WASTKO=false;
+EXT_RENDER.push(()=>{if(!NET.on||!S||S.lobby)return;const me=S.pl.findIndex(p=>p.dev===DEV),tk=me>=0&&!!S.pl[me].tko;
+ if(WASTKO&&me>=0&&!tk&&!$('ov').classList.contains('show')){const p=S.pl[me],out=[];
+  for(const l of S.log){if(l.en.startsWith(p.n+' is away')||l.en.startsWith(p.n+' left the game'))break;if(logWho(l)===me&&!isTurn(l)&&!/ rolled \d+ \+ \d+/.test(l.en)&&!/ is back\.$| bids | passes\.$| landed on /.test(l.en))out.push(l)}  // results only, not each bid
+  if(out.length)open(`<h3>${T('While you were away','أثناء غيابك')}</h3><p class="meta">${T('The computer played your turns:','لعب الكمبيوتر أدوارك:')}</p><div class="recap" style="opacity:1;text-align:start">${out.slice(0,8).reverse().map(logP).join('')}</div><div class="mb"><button data-act="close">${T('Got it','فهمت')}</button></div>`,'away')}
+ WASTKO=tk});
 // block local "new game" while in a room (it would overwrite everyone's game)
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup(1);showOnline();return true}
- if(x==='netadd'){netReadCfg();NETX.cfg.push({n:tl('Friend','صديق'),cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
+ if(x==='netadd'){netReadCfg();NETX.cfg.push({n:tl('Friend','صديق'),cpu:false,t:freeTok(NETX.cfg),c:freeCol(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}
- let m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
+ let m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(+m[1]+1),'كمبيوتر '+a(+m[1]+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');showOnline();return true}
+ m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
+ m=x.match(/^netcp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickCol(NETX.cfg,+m[1]);showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
  if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
   for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
@@ -1397,7 +1417,11 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x==='netcopy'){const url=joinURL(),done=()=>{b.innerHTML=T('Link copied ✓','تم نسخ الرابط ✓')},fail=()=>{const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t copy — share this link: ','تعذّر النسخ — شارك هذا الرابط: ')+esc(url)};
   if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:document.title,text:tl('Join my Riyal Estate game: '+NETX.code,'انضم إلى لعبتي في عقارات: '+NETX.code),url}).catch(()=>{});return true}
   try{navigator.clipboard.writeText(url).then(done,fail)}catch(e){fail()}return true}
- if(x==='netleave'){netLeave();return true}
+ m=x.match(/^netplay(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.cpu&&away(p)){p.cpu=true;p.tko=1;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`);go()}return true}
+ if(x==='netleave'){if(S&&!S.lobby&&!S.over&&S.pl.some(p=>p.dev===DEV)){NETX.leaveAsk=true;showLobby();return true}netLeave();return true}
+ if(x==='netstay'){NETX.leaveAsk=false;showLobby();return true}
+ if(x==='netleaveok'){NETX.leaveAsk=false;const p=S&&S.pl.find(q=>q.dev===DEV);   // hand the seat to the computer now, not after the 60 s timeout
+  if(p&&!S.over){p.cpu=true;p.tko=1;say(`${nm(p)} left the game — the computer plays for them.`,`غادر ${nm(p)} اللعبة — يلعب الكمبيوتر عنه.`);go()}setTimeout(netLeave,800);return true}
  return false});
 const dflt=n=>/^(Friend|صديق)( [0-9٠-٩]+)?$/.test(n||'');   // seat the host left unnamed
 // keep the name the host gave the seat; only an unnamed seat takes the joiner's name

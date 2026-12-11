@@ -116,13 +116,13 @@ function netTakeover(){if(!NET.on||!NET.host||!S||S.lobby||S.code!==NETX.code||!
  if(ch)go()}
 function netPresence(){if(!NETX.rm)return;const k=S?S.pl.findIndex(p=>p.dev===DEV):-1,v={code:NETX.code,dev:DEV,seat:k,host:NET.host},j=JSON.stringify(v);
  if(j===NETX.lastPres)return;NETX.lastPres=j;NETX.rm.presence({spg:v}).catch(()=>{NETX.lastPres=''})}
-setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host)return netTakeover();if(S.over)return;
+setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host){netTakeover();if(S.pl.some(p=>!p.cpu&&away(p)))render();return}if(S.over)return;
  if(S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();   // host still here: no election
  if(Date.now()-NETX.lastHostSeen<20000)return;
  const here=new Set(NETX.peers.map(p=>p.presence.spg.dev));here.add(DEV);
  const cand=S.pl.find(p=>!p.cpu&&!p.out&&p.dev&&here.has(p.dev));
  if(cand&&cand.dev===DEV){NET.host=true;S.hostDev=DEV;NETX.lastHostSeen=Date.now();
-  say(`The host left — ${nm(cand)}'s device now runs the computer players.`,`غادر المضيف — جهاز ${nm(cand)} يدير الآن لاعبي الكمبيوتر.`);netPresence();go();netClaims()}},5000);
+  say(`The host left — ${nm(cand)} is now hosting.`,`غادر المضيف — ${nm(cand)} هو المضيف الآن.`);toast('You\'re now hosting this game.','أنت الآن مضيف هذه اللعبة.');netPresence();go();netClaims()}},5000);
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
@@ -158,7 +158,7 @@ function netPill(){const el=$('netpill');if(!el)return;el.classList.toggle('on',
  const me=S?S.pl.find(p=>p.dev===DEV):null,n=NETX.rm?NETX.peers.length:0;
  el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}`;el.title=me?'You are '+me.n:''}
 const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id="nn${k}" class="nin" value="${esc(c.n)}" maxlength="16" aria-label="Name" ${k===0?'':''}>
- ${lvlSel(c,k,1,k===0)}</div>${tokMenu(NETX.cfg,k,'net')}`;
+ <button class="tgl" data-act="nett${k}" aria-pressed="${!!c.cpu}" ${k===0?'disabled':''}>${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Friend','صديق')}</button></div>${tokMenu(NETX.cfg,k,'net')}`;
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?tl('Player '+(k+1),'لاعب '+a(k+1)):tl('Host','المضيف'))})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
@@ -193,19 +193,31 @@ function showLobby(){if(!S||!NET.on)return;
  ${!meSeat&&!NET.host&&S.pl.some(p=>!p.cpu&&!p.dev&&dflt(p.n))?`<input id="njname" class="nin" maxlength="16" value="${esc(myName())}" placeholder="${esc(T('Your name','اسمك').replace(/<[^>]+>/g,' ').trim())}" aria-label="Your name">`:''}
  ${rows}<p class="nerr" id="nerr"></p>
  <div class="mb">${S.lobby&&NET.host?`<button data-act="netstart" ${open1?'disabled':''}>${T(open1?'Waiting for players…':'Start game',open1?'بانتظار اللاعبين…':'ابدأ اللعب')}</button>`:''}
- ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button></div>`,'online')}
+ ${S.lobby?'':`<button data-act="close">${T('Back to game','العودة للعبة')}</button>`}${NETX.leaveAsk?'':`<button class="alt" data-act="netleave">${T('Leave room','غادر الغرفة')}</button>`}</div>${NETX.leaveAsk?`<p><b>${T('Leave this game? The computer will play your seat; you can come back with the code.','تغادر هذه اللعبة؟ سيلعب الكمبيوتر مقعدك، ويمكنك العودة بالرمز.')}</b></p><div class="mb"><button class="warn" data-act="netleaveok">${T('Leave','غادر')}</button><button class="alt" data-act="netstay">${T('Stay','ابقَ')}</button></div>`:''}`,'online')}
 EXT_RENDER.push(()=>{netPill();if(!NET.on||!S||S.over)return;const ac=$('acts');if(!ac||ac.innerHTML.trim()||ANIM.on)return;
  if(S.lobby){ac.innerHTML=`<span class="nwait">${T('Waiting for the host to start…','بانتظار المضيف ليبدأ…')}</span>`;return}
- const w=S.pl[actor()];if(w&&!NET.mine(actor()))ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+(w.tko?' (computer playing)':'')+'…','بانتظار '+nm(w)+(w.tko?' (يلعب الكمبيوتر)':'')+'…')}</span>`});
+ const w=S.pl[actor()];if(!w||NET.mine(actor()))return;
+ if(!w.tko&&away(w)){const t=NETX.gone[w.dev],left=t?Math.max(0,Math.ceil((60000-(Date.now()-t))/5000)*5):0;
+  ac.innerHTML=`<span class="nwait">${T(nm(w)+' is offline'+(NET.host&&t?` — the computer plays for them in about ${left} s`:'')+'.',nm(w)+' غير متصل'+(NET.host&&t?` — يلعب الكمبيوتر عنه بعد نحو ${a(left)} ث`:'')+'.')}</span>${NET.host?`<button class="alt" data-act="netplay${actor()}">${T('Play for them now','العب عنه الآن')}</button>`:''}`;return}
+ ac.innerHTML=`<span class="nwait">${T('Waiting for '+nm(w)+(w.tko?' (computer playing)':'')+'…','بانتظار '+nm(w)+(w.tko?' (يلعب الكمبيوتر)':'')+'…')}</span>`});
+// back from away: show what happened to this seat while the computer played it
+let WASTKO=false;
+EXT_RENDER.push(()=>{if(!NET.on||!S||S.lobby)return;const me=S.pl.findIndex(p=>p.dev===DEV),tk=me>=0&&!!S.pl[me].tko;
+ if(WASTKO&&me>=0&&!tk&&!$('ov').classList.contains('show')){const p=S.pl[me],out=[];
+  for(const l of S.log){if(l.en.startsWith(p.n+' is away')||l.en.startsWith(p.n+' left the game'))break;if(logWho(l)===me&&!isTurn(l)&&!/ rolled \d+ \+ \d+/.test(l.en)&&!/ is back\.$| bids | passes\.$| landed on /.test(l.en))out.push(l)}  // results only, not each bid
+  if(out.length)open(`<h3>${T('While you were away','أثناء غيابك')}</h3><p class="meta">${T('The computer played your turns:','لعب الكمبيوتر أدوارك:')}</p><div class="recap" style="opacity:1;text-align:start">${out.slice(0,8).reverse().map(logP).join('')}</div><div class="mb"><button data-act="close">${T('Got it','فهمت')}</button></div>`,'away')}
+ WASTKO=tk});
 // block local "new game" while in a room (it would overwrite everyone's game)
 window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||!NET.on)return;const x=b.dataset.act;
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup(1);showOnline();return true}
- if(x==='netadd'){netReadCfg();NETX.cfg.push({n:tl('Friend','صديق'),cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
+ if(x==='netadd'){netReadCfg();NETX.cfg.push({n:tl('Friend','صديق'),cpu:false,t:freeTok(NETX.cfg),c:freeCol(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}
- let m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
+ let m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(+m[1]+1),'كمبيوتر '+a(+m[1]+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');showOnline();return true}
+ m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
+ m=x.match(/^netcp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickCol(NETX.cfg,+m[1]);showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
  if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
   for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
@@ -231,7 +243,11 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x==='netcopy'){const url=joinURL(),done=()=>{b.innerHTML=T('Link copied ✓','تم نسخ الرابط ✓')},fail=()=>{const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t copy — share this link: ','تعذّر النسخ — شارك هذا الرابط: ')+esc(url)};
   if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:document.title,text:tl('Join my Riyal Estate game: '+NETX.code,'انضم إلى لعبتي في عقارات: '+NETX.code),url}).catch(()=>{});return true}
   try{navigator.clipboard.writeText(url).then(done,fail)}catch(e){fail()}return true}
- if(x==='netleave'){netLeave();return true}
+ m=x.match(/^netplay(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.cpu&&away(p)){p.cpu=true;p.tko=1;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`);go()}return true}
+ if(x==='netleave'){if(S&&!S.lobby&&!S.over&&S.pl.some(p=>p.dev===DEV)){NETX.leaveAsk=true;showLobby();return true}netLeave();return true}
+ if(x==='netstay'){NETX.leaveAsk=false;showLobby();return true}
+ if(x==='netleaveok'){NETX.leaveAsk=false;const p=S&&S.pl.find(q=>q.dev===DEV);   // hand the seat to the computer now, not after the 60 s timeout
+  if(p&&!S.over){p.cpu=true;p.tko=1;say(`${nm(p)} left the game — the computer plays for them.`,`غادر ${nm(p)} اللعبة — يلعب الكمبيوتر عنه.`);go()}setTimeout(netLeave,800);return true}
  return false});
 const dflt=n=>/^(Friend|صديق)( [0-9٠-٩]+)?$/.test(n||'');   // seat the host left unnamed
 // keep the name the host gave the seat; only an unnamed seat takes the joiner's name

@@ -44,6 +44,9 @@ function recap(){if(S.ph!=='roll'||S.again||P().cpu||!NET.mine(S.cur))return [];
 const cellLbl=i=>{const s=D.sp[i],o=S.own[i],on=S.pl.filter((q,k)=>!q.out&&(VIS[k]??q.pos)===i);
  return [tl(s.en,s.ar),o>=0&&tl('owner '+S.pl[o].n,'المالك '+S.pl[o].n),S.m[i]&&tl('mortgaged','مرهون'),S.h[i]&&(S.h[i]===5?tl('hotel','فندق'):tl(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل')),on.length&&tl('here: ','هنا: ')+on.map(q=>q.n).join(lang==='ar'?'، ':', ')].filter(Boolean).join(lang==='ar'?'، ':', ')};
 let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1'}catch(e){} // ACTF: keep focus on the action buttons; RET: focus to restore when a dialog closes
+// trade dialogs: hide the dialog to look at the board, then come back to it
+const peekBtn=()=>`<div class="mb"><button class="alt" data-act="peek">${T('Show board','اعرض اللوحة')}</button></div>`;
+document.addEventListener('click',e=>{if(!$('ov').classList.contains('peek')||e.target.closest('#unpeek'))return;e.stopImmediatePropagation();e.preventDefault()},true);  // while peeking, only "Back" works
 // short notice at the bottom of the screen, e.g. a computer's answer to your trade
 function toast(en,ar){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}
  t.innerHTML=T(en,ar);t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3500)}
@@ -80,7 +83,7 @@ function render(){
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+(n===1?' land':' lands'),n?a(n)+' عقار':'لا عقارات')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4||(S.pl.length>3&&matchMedia('(min-width:960px)').matches));  // side column: 4 compact cards fit without scrolling
 $('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
-  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
+  return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${NET.on&&!q.cpu&&q.dev&&!q.out&&away(q)?`<span class="meta off">${T('Offline','غير متصل')}</span>`:''}${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} ${props.length===1?'property':'properties'} · worth ${sr(worth(q))}`,`${props.length?a(props.length)+' عقار':'لا عقارات'} · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
@@ -98,12 +101,12 @@ function go(){const pub=S&&!NET.applying;if(pub)S.seq=(S.seq||0)+1;save();if(pub
 // ---------- modals ----------
 function open(h,k){if(!$('ov').classList.contains('show')){const ae=document.activeElement;RET=ae&&ae!==document.body?{el:ae,act:ae.dataset&&ae.dataset.act,acts:!!ae.closest('#acts')}:null}
  const md=$('mod'),same=!!k&&$('ov').dataset.k===k&&$('ov').classList.contains('show'),top=md.scrollTop,act=document.activeElement&&md.contains(document.activeElement)&&document.activeElement.dataset.act;
- $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
+ $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction','setup'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
  const hd=md.querySelector('h3,h4,.dh .n');if(hd){hd.id=hd.id||'modh';md.setAttribute('aria-labelledby',hd.id)}else md.removeAttribute('aria-labelledby');
  const first=()=>md.querySelector('button:not([disabled]),input');
  if(same){const f=act&&(md.querySelector(`[data-act="${act}"]:not([disabled])`)||first());if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
  const f=first();if(f&&!(f.tagName==='INPUT'&&matchMedia('(pointer:coarse)').matches))f.focus()}  // don't pop the phone keyboard on open
-function close(){const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
+function close(){$('ov').classList.remove('peek');{const u=$('unpeek');if(u)u.hidden=true}const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
  const r=RET;RET=null;if(r&&r.el.isConnected&&!r.el.disabled)r.el.focus({preventScroll:true});else if(r&&r.acts)ACTF=r.act||''}
 function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
  if(s.t==='p'){cur=S&&o>=0?(S.h[i]?S.h[i]+1:mono(o,s.g)?1:0):-1;
@@ -171,17 +174,12 @@ function freshSetup(o,p){PRESEL=-1;const n=[0,0],LN=o?[]:lastNames();
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
 const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}" aria-pressed="${PRESEL===i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
 const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="${tl('Preset name','اسم الإعداد')}"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
-// seat type picker: human / friend or a computer level; change events handled below
-const lvlSel=(c,k,net,dis)=>`<select class="lvl" data-seat="${k}" data-net="${net}" ${dis?'disabled':''} aria-label="${tl('Player '+(k+1)+' type','نوع اللاعب '+a(k+1))}">${[['human',net?'Friend':'Human',net?'صديق':'لاعب'],['easy','Computer · Easy','كمبيوتر · سهل'],['normal','Computer · Normal','كمبيوتر · عادي'],['hard','Computer · Hard','كمبيوتر · صعب']].map(([v,e,r])=>`<option value="${v}" ${(c.cpu?(c.lvl||'normal'):'human')===v?'selected':''}>${tlb(e,r)}</option>`).join('')}</select>`;
-document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('select.lvl'))return;const net=el.dataset.net==='1',k=+el.dataset.seat,v=el.value;
- if(net)netReadCfg();else readNames();const c=(net?NETX.cfg:setup)[k];if(!c)return;c.cpu=v!=='human';c.lvl=c.cpu?v:undefined;
- if(net){if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(k+1),'كمبيوتر '+a(k+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');TKPICK=-1;showOnline()}else showSetup()});
-function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}">${lvlSel(c,k,0)}</div>${tokMenu(setup,k,'')}`).join('');
- open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
+function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
+ open(`<h3>${T('New game','لعبة جديدة')}</h3><div class="sgrid"><div>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
- <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
+ </div><div><p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
- ${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
+ </div></div>${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
  <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
@@ -231,6 +229,9 @@ document.addEventListener('click',e=>{
   let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
  const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
  if(x==='close'){close();return render()}
+ if(x==='peek'){$('ov').classList.add('peek');let u=$('unpeek');if(!u){u=document.createElement('button');u.id='unpeek';u.dataset.act='unpeek';document.body.appendChild(u)}
+  u.innerHTML=T('Back to the trade','العودة إلى الصفقة');u.hidden=false;markAr();u.focus({preventScroll:true});$('board').scrollIntoView({block:'center',behavior:'smooth'});return}
+ if(x==='unpeek'){$('ov').classList.remove('peek');b.hidden=true;const f=$('mod').querySelector('[data-act=peek]');if(f)f.focus();return}
  if(x==='menu'){const t=b.closest('.top'),o=t.classList.toggle('open');b.setAttribute('aria-expanded',o);return}
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
@@ -254,7 +255,9 @@ document.addEventListener('click',e=>{
  if(pm=x.match(/^quick(\d+)$/)){const p=allPresets()[+pm[1]];if(!p)return;if(NET.on&&S&&S.code)return showLobby();if(live)return askRepl();
   freshSetup(QMODE,p);x=QMODE?'netcreate':'start'}  // one tap: create the room / start the game with this preset
  if(x==='rules')return showRules();
- if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
+ if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
+ if(/^cp\d+$/.test(x)&&TKPICK>=0){readNames();pickCol(setup,+x.slice(2));return showSetup()}
+ if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup),c:freeCol(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(x==='start'){readNames();try{localStorage.setItem('spg-names',JSON.stringify(setup.filter(c=>!c.cpu).map(c=>c.n)))}catch(_){}S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}

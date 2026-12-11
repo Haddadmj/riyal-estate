@@ -155,7 +155,7 @@ function showTrade(){const t=S.trade;if(!t)return;const A=S.pl[t.from],B=S.pl[t.
  const box=(p,ids,c)=>`<div><b>${nm(p)}</b> ${T('gives','يعطي')}<ul>${ids.map(i=>`<li>${D.sp[i].en} <span class="ar">${D.sp[i].ar}</span>${S.m[i]?' · '+T('mortgaged','مرهون'):''}</li>`).join('')}${c?`<li>${M(c)}</li>`:''}${!ids.length&&!c?`<li>${T('nothing','لا شيء')}</li>`:''}</ul></div>`;
  open(`<h3>${T('Trade offer','عرض تبادل')}</h3><p>${T(`${nm(A)} proposes a trade to ${nm(B)}.`,`${nm(A)} يعرض صفقة على ${nm(B)}.`)}</p>
  <div class="tr-sum">${box(A,t.give,t.cashGive)}<div class="arrow">⇄</div>${box(B,t.get,t.cashGet)}</div>
- ${feeLine(t)}${me?(NET.on?'':`<p class="meta">${T(`Hand the device to ${nm(B)} to decide.`,`أعطِ الجهاز لـ${nm(B)} ليقرّر.`)}</p>`)+`<div class="mb"><button data-act="tyes">${T('Accept','قبول')}</button><button class="alt" data-act="tcounter">${T('Counter-offer','عرض مضاد')}</button><button class="alt" data-act="tno">${T('Decline','رفض')}</button></div>`:`<p><b>${B.cpu?T(`${nm(B)} is thinking…`,`${nm(B)} يفكّر…`):waitTxt(t.to)}</b></p>${!A.cpu&&NET.mine(t.from)?`<div class="mb"><button class="alt" data-act="tcancel">${T('Withdraw offer','اسحب العرض')}</button></div>`:''}`}`,'trade')}
+ ${peekBtn()}${feeLine(t)}${me?(NET.on?'':`<p class="meta">${T(`Hand the device to ${nm(B)} to decide.`,`أعطِ الجهاز لـ${nm(B)} ليقرّر.`)}</p>`)+`<div class="mb"><button data-act="tyes">${T('Accept','قبول')}</button><button class="alt" data-act="tcounter">${T('Counter-offer','عرض مضاد')}</button><button class="alt" data-act="tno">${T('Decline','رفض')}</button></div>`:`<p><b>${B.cpu?T(`${nm(B)} is thinking…`,`${nm(B)} يفكّر…`):waitTxt(t.to)}</b></p>${!A.cpu&&NET.mine(t.from)?`<div class="mb"><button class="alt" data-act="tcancel">${T('Withdraw offer','اسحب العرض')}</button></div>`:''}`}`,'trade')}
 
 // trade builder for the current human player
 let TB=null;
@@ -176,7 +176,7 @@ function showBuilder(){const me=TB.from,P0=S.pl[me],Q=S.pl[TB.to];
  <div class="tb-cols"><div class="tb-col"><h4>${T('You give','تعطي')}</h4>${rows(me,TB.give,'trg')}${cash('g',TB.cg,P0.cash)}</div>
  <div class="tb-col"><h4>${T(`${nm(Q)} gives`,`${nm(Q)} يعطي`)}</h4>${rows(TB.to,TB.get,'trt')}${cash('t',TB.ct,Q.cash)}</div></div>
  ${fl}<p class="meta">${T('Properties in colour sets with buildings can\'t be traded. Mortgages stay with the property; whoever receives a mortgaged property pays the bank 10% of its mortgage.','لا يمكن تبادل عقارات من مجموعة فيها مبانٍ. يبقى الرهن مع العقار، ومن يستلم عقارًا مرهونًا يدفع للبنك ١٠٪ من قيمة رهنه.')}</p>
- <div class="mb"><button data-act="trgo" ${empty?'disabled':''}>${TB.counter?T('Send counter-offer','أرسل العرض المضاد'):T('Propose','اعرض الصفقة')}</button><button class="alt" data-act="trx">${T('Cancel','إلغاء')}</button></div>`,'tradeb')}
+ ${peekBtn()}<div class="mb"><button data-act="trgo" ${empty?'disabled':''}>${TB.counter?T('Send counter-offer','أرسل العرض المضاد'):T('Propose','اعرض الصفقة')}</button><button class="alt" data-act="trx">${T('Cancel','إلغاء')}</button></div>`,'tradeb')}
 
 EXT_ACTS.push((x,b)=>{
  if(!S)return false;
