@@ -1,10 +1,10 @@
 #!/bin/sh
 # Deploy or roll back the live stack to an image tag built by GitHub Actions.
-#   vps/deploy.sh               -> sha-<current HEAD>
-#   vps/deploy.sh sha-1a2b3c4   -> that build (rollback)
+#   vps/deploy.sh          -> newest version tag (git describe), e.g. v1.0
+#   vps/deploy.sh v1.0     -> that release (rollback); sha-<commit> also works
 # Needs Tailscale on (ssh host vps-apps). Tags: https://github.com/Haddadmj/riyal-estate/pkgs/container/riyal
 set -eu
-TAG=${1:-sha-$(git rev-parse --short=7 HEAD)}
+TAG=${1:-$(git describe --tags --abbrev=0)}
 cd "$(dirname "$0")"
 scp -q compose.yaml vps-apps:stacks/riyal/compose.yaml
 ssh vps-apps TAG="$TAG" sh -s <<'REMOTE'
