@@ -71,6 +71,7 @@ body.l-both .deed td .ar,body.l-both .df .ar,body.l-both .mod p .ar,body.l-both 
 .ico{flex:1;display:grid;place-items:center;width:86%}.ico svg{width:100%;max-height:100%}
 .pr{font-size:max(9px,1.15cqw);font-weight:900;padding-bottom:4%}
 .own{position:absolute;left:0;right:0;bottom:0;height:15%;display:grid;place-items:center;border-top:1px solid #111;color:#fff}.own:empty{border:0}.own svg{height:80%;width:auto;fill:currentColor}
+.cell.owned{background:color-mix(in srgb,var(--oc) 24%,var(--cell))}.cell.owned:hover{background:color-mix(in srgb,var(--oc) 12%,#fff6dc)}  /* owned land: tinted with the owner's colour */
 .cell.owned .pr{visibility:hidden}  /* owner strip carries the owner's token; price matters only while for sale */
 .cell.mort .si{opacity:.35}.cell.mort::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(0,0,0,.18) 0 3px,transparent 3px 9px);pointer-events:none}  /* mortgaged: hatched, not just faded */
 .tk{position:absolute;inset:0;display:flex;flex-wrap:wrap;gap:2px;align-items:center;justify-content:center;align-content:center;pointer-events:none;z-index:2}
@@ -808,7 +809,7 @@ function render(){
  if(!S)return;
  if(VIS.length!==S.pl.length)syncVis();drawTokens();
  D.sp.forEach((s,i)=>{$('c'+i).classList.toggle('mort',S.m[i]);
-  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i),o=S.own[i];$('c'+i).classList.toggle('owned',o>=0);if(ow&&ow.dataset.o!==String(o)){ow.dataset.o=o;ow.style.background=o>=0?S.pl[o].col:'transparent';ow.innerHTML=o>=0?D.toks[S.pl[o].tok]:''}
+  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i),o=S.own[i];$('c'+i).classList.toggle('owned',o>=0);$('c'+i).style.setProperty('--oc',o>=0?S.pl[o].col:'transparent');if(ow&&ow.dataset.o!==String(o)){ow.dataset.o=o;ow.style.background=o>=0?S.pl[o].col:'transparent';ow.innerHTML=o>=0?D.toks[S.pl[o].tok]:''}
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
  const p=P();$('who').classList.toggle('pill',!S.over);$('who').style.setProperty('--pcol',p.col);$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
