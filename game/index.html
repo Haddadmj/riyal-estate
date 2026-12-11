@@ -845,9 +845,10 @@ const allPresets=()=>[...PRESETS,...myPresets()];
 const preName=p=>p.name!=null?esc(p.name):T(p.en,p.ar);
 let QMODE=0;  // home quick start: 0 this device, 1 online room
 // fill a create-game screen (o: 0 local, 1 online) from a preset; no preset = defaults (2 players, classic, standard rules, shuffle on)
-function freshSetup(o,p){const n=[0,0];
+const lastNames=()=>{try{const v=JSON.parse(localStorage.getItem('spg-names')||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}};  // human names from the last local game
+function freshSetup(o,p){const n=[0,0],LN=o?[]:lastNames();
  const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
-  return {n:o&&k===0?myName()||c.n||'Host':c.n||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
+  return {n:o&&k===0?myName()||c.n||'Host':c.n||((!cpu&&LN[i-1])||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1)))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
  if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
 const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
@@ -933,7 +934,7 @@ document.addEventListener('click',e=>{
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
  if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
- if(x==='start'){readNames();S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
+ if(x==='start'){readNames();try{localStorage.setItem('spg-names',JSON.stringify(setup.filter(c=>!c.cpu).map(c=>c.n)))}catch(_){}S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);

@@ -18,8 +18,10 @@ Health check: `curl localhost:8080/healthz` prints `ok`. Room state is saved to 
 Runs on the mhaddad.dev VPS as the fleet stack `riyal` (`vps/compose.yaml`, `127.0.0.1:4042`, host nginx + Let's Encrypt). Needs Tailscale on.
 
 1. Rebuild after game changes: `python3 game/build.py && python3 vps/build_vps.py`
-2. Commit, then `git push fleet main`. The server builds `vps/` and restarts the container; a failed build keeps the old one running.
-3. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
+2. Commit and `git push origin main`. GitHub Actions runs `vps/test.js` and pushes the image `ghcr.io/haddadmj/riyal` tagged `sha-<7-char commit>` and `latest`. The image holds only `server.js`, `ws` and `public/`.
+3. When the action is green: `vps/deploy.sh` deploys `sha-<HEAD>`. It writes `TAG=` into the stack's `.env`, pulls, and restarts. A missing tag fails at pull and leaves the running container alone.
+4. Roll back: `vps/deploy.sh sha-<older commit>` (`git log --oneline` lists them).
+5. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
 
 Room data: `~apps/stacks/riyal/state/data/docs.json` on the server.
 

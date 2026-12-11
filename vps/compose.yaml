@@ -17,8 +17,8 @@ x-hardening: &hardening
 
 services:
   riyal:
-    build: .
-    image: riyal:latest
+    # Built by GitHub Actions. TAG lives in the stack's .env; deploy.sh sets it.
+    image: ghcr.io/haddadmj/riyal:${TAG:-latest}
     command: ["node", "server.js"]
     environment:
       PORT: "4042"
