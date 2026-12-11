@@ -32,7 +32,21 @@ s=inject(s,'</body>','''<script>
  const safari=/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
  let hid=false;try{hid=localStorage.getItem('spg-ioshint')==='0'}catch(_){}
  if(ios&&safari&&!installed()&&!hid)ih.style.display='';
- ih.onclick=()=>{ih.style.display='none';try{localStorage.setItem('spg-ioshint','0')}catch(_){}};
+ ih.onclick=()=>{ih.style.display='none';try{localStorage.setItem('spg-ioshint','0')}catch(_){}}; // installed app has no browser reload: pull down from the top of the page to refresh (network-first worker serves the new version)
+ if(installed()||location.hash==='#ptr'){
+  const st=document.createElement('style');st.textContent='#ptr{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:50%;width:44px;height:44px;margin-left:-22px;border-radius:50%;background:#fff;color:#0d5a48;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:90;opacity:0;pointer-events:none;transform:translateY(-60px)}#ptr.go{background:#e0a526;color:#1b1404}#ptr.spin svg{animation:ptrs .8s linear infinite}@keyframes ptrs{to{transform:rotate(360deg)}}';
+  document.head.appendChild(st);
+  const ind=document.createElement('div');ind.id='ptr';ind.setAttribute('aria-hidden','true');
+  ind.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';document.body.appendChild(ind);
+  const FIRE=90;let y0=null,d=0;
+  const ok=t=>!document.querySelector('.ov.show')&&scrollY<=0&&!(t.closest&&t.closest('main.table.zm .bzw,.mod,#score,.tools'));  // not while a dialog, the zoomed board or a sideways strip is being scrolled
+  const reset=()=>{ind.style.transition='transform .2s,opacity .2s';ind.style.opacity=0;ind.style.transform='translateY(-60px)';ind.classList.remove('go')};
+  addEventListener('touchstart',e=>{y0=e.touches.length===1&&ok(e.target)?e.touches[0].clientY:null;d=0;ind.style.transition='none'},{passive:true});
+  addEventListener('touchmove',e=>{if(y0==null)return;if(scrollY>0){y0=null;return reset()}d=Math.max(0,e.touches[0].clientY-y0);
+   const m=Math.min(d,130);ind.style.opacity=Math.min(1,d/50);ind.style.transform=`translateY(${m*.6-20}px) rotate(${d*2.5}deg)`;ind.classList.toggle('go',d>=FIRE)},{passive:true});
+  addEventListener('touchend',()=>{if(y0!=null&&d>=FIRE){ind.classList.add('spin');ind.style.transform='translateY(40px)';setTimeout(()=>location.reload(),150)}else reset();y0=null;d=0});
+  addEventListener('touchcancel',()=>{y0=null;d=0;reset()});
+ }
 })();
 </script>
 ''',after=False)
