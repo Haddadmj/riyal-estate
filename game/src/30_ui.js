@@ -66,7 +66,7 @@ function render(){
  if(!S)return;
  if(VIS.length!==S.pl.length)syncVis();drawTokens();
  D.sp.forEach((s,i)=>{$('c'+i).classList.toggle('mort',S.m[i]);
-  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i),o=S.own[i];$('c'+i).classList.toggle('owned',o>=0);$('c'+i).style.setProperty('--oc',o>=0?S.pl[o].col:'transparent');if(ow&&ow.dataset.o!==String(o)){ow.dataset.o=o;ow.style.background=o>=0?S.pl[o].col:'transparent';ow.innerHTML=o>=0?D.toks[S.pl[o].tok]:''}
+  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i),o=S.own[i];$('c'+i).classList.toggle('owned',o>=0);$('c'+i).style.setProperty('--oc',o>=0?S.pl[o].col:'transparent');const ok=o>=0?o+S.pl[o].col+S.pl[o].tok:'-1';if(ow&&ow.dataset.o!==ok){ow.dataset.o=ok;ow.style.background=o>=0?S.pl[o].col:'transparent';ow.innerHTML=o>=0?D.toks[S.pl[o].tok]:''}
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
  const p=P();$('who').classList.toggle('pill',!S.over);$('who').style.setProperty('--pcol',p.col);$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
