@@ -31,7 +31,8 @@ const tradable=(pid,i)=>S.own[i]===pid&&(D.sp[i].t!=='p'||grp(D.sp[i].g).every(j
 .tb-p .sw{width:10px;height:26px;border-radius:2px;flex:none}.tb-p small{display:block;color:var(--mute);font-weight:400}
 .tb-cash{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px}
 .tb-cash b{min-width:86px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tb-cash button{min-height:36px;padding:2px 8px;font-size:13px;background:var(--line);color:var(--ink)}
+.tb-cash input{font-size:16px;min-height:44px}  /* under 16px iOS zooms the page */
+.tb-cash button{min-height:44px;min-width:44px;padding:2px 8px;font-size:13px;background:var(--line);color:var(--ink)}
 .tr-sum{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start;margin:10px 0}
 .tr-sum>div{border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:14px}
 .tr-sum .arrow{align-self:center;font-weight:900;font-size:20px}
@@ -89,8 +90,8 @@ function showAuc(){const A=S.auc;if(!A)return;const s=D.sp[A.i],pid=aucBidder(),
  <div class="auc-st"><div><div class="meta">${T('High bid','أعلى عرض')}</div><div class="big">${M(A.bid)}</div></div><div style="text-align:end"><div class="meta">${T('Leader','المتصدّر')}</div><b>${A.lead>=0?nm(S.pl[A.lead]):T('No bids yet','لا عروض بعد')}</b></div></div>
  <div class="auc-who">${chips}</div>
  <div style="margin:8px 0"><b>${T(`${nm(q)}'s turn to bid`,`دور ${nm(q)} في المزايدة`)}</b><div class="auc-cash">${q.cpu?T('Thinking…','يفكّر…'):me?`<b>${M(q.cash)}</b> ${T('available','متاح')}`:waitTxt(pid)}</div></div>${hand}
- ${me?`<div class="auc-tm" id="auct"><div class="t"></div><div class="bar"><i></i></div></div><div class="mb">${steps}<button class="alt" data-act="aupass">${T('Pass','انسحاب')}</button></div>`:''}</div></div>`,'auction');
- if(me)aucClockStart(pid);else aucClockStop()}
+ ${me?`${NET.on?'<div class="auc-tm" id="auct"><div class="t"></div><div class="bar"><i></i></div></div>':''}<div class="mb">${steps}<button class="alt" data-act="aupass">${T('Pass','انسحاب')}</button></div>`:''}</div></div>`,'auction');
+ if(me&&NET.on)aucClockStart(pid);else aucClockStop()}  // countdown only online, where others wait on this bidder
 
 // ---------- TRADING ----------
 const ownAfter=t=>{const o=S.own.slice();t.give.forEach(i=>o[i]=t.to);t.get.forEach(i=>o[i]=t.from);return o};

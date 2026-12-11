@@ -72,7 +72,7 @@ function confetti(){if(reduced()||!S)return;const cols=S.pl.map(p=>p.col);
  for(let i=0;i<60;i++){const el=document.createElement('div'),[v]=NOTES[i%7];el.className='flyn cf';el.textContent=v;
   el.style.cssText=`left:${Math.random()*100}vw;background:${cols[i%cols.length]};border-color:#fff;color:#fff;animation-delay:${Math.random()*.6*SPEEDF}s;--x:${(Math.random()-.5)*30}vw;--r:${(Math.random()-.5)*900}deg`;
   document.body.appendChild(el);setTimeout(()=>el.remove(),pace(2700))}}
-function cardHTML(k,idx,auto){const c=D[k][idx],col=k==='ch'?'#f08a24':'#1f8a8a',ic=k==='ch'?'<svg viewBox="0 0 24 24"><text x="12" y="19" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Playfair Display,serif">?</text></svg>':D.sp[2].icon;
+function cardHTML(k,idx,auto){const c=D[k][idx],col=k==='ch'?'#b85d0a':'#17706f',ic=k==='ch'?'<svg viewBox="0 0 24 24"><text x="12" y="19" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Playfair Display,serif">?</text></svg>':D.sp[2].icon;
  const title=k==='ch'?T('CHANCE','الحظ'):T('COMMUNITY FUND','صندوق المجتمع');
  return `<div class="flip"><div class="fin"><div class="face fb" style="background:${col}"><div class="fbi">${ic}<div>${title}</div></div></div>
   <div class="face ff"><div class="card"><div class="hd" style="background:${col}">${title}</div><div class="bd"><span class="en">${c[0]}</span><span class="ar">${c[1]}</span></div></div></div></div></div>

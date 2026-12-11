@@ -21,8 +21,9 @@
 .chip2{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--c,#999);font-size:13px;line-height:1.3}
 .chip2 .aw{font-size:11px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.chip2 .aw .ar{text-transform:none}.chip2 b{font-size:14px}
 .sv-row{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+@media (max-width:480px){.sv-row{grid-template-columns:1fr}.sv-row .bt{justify-content:flex-start}}
 .sv-row b{display:block}.sv-row small{color:var(--mute)}.sv-row .bt{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.sv-row .bt button{min-height:38px;padding:4px 12px;font-size:13px;background:#0d5a48;color:#fff}.sv-row .bt button.warn{background:var(--red)}
+.sv-row .bt button{min-height:44px;padding:4px 12px;font-size:13px;background:#0d5a48;color:#fff}.sv-row .bt button.warn{background:var(--red)}
 .sv-row .bt button.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
 .sv-new{display:flex;gap:8px;margin-top:12px}.sv-new input{flex:1;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .sv-new button{background:var(--felt);color:#fff}.sv-cur{background:var(--bg);border-radius:12px;padding:8px 12px;margin-bottom:6px}
@@ -64,8 +65,9 @@ function showSummary(win,quiet){
  const aw=AWARDS.map(([key,en,ar])=>{let best=-1,bv=0;(S.stat||[]).forEach((s,k)=>{const v=(s&&s[key])||0;if(v>bv){bv=v;best=k}});
   if(best<0)return '';const p=S.pl[best],val=key==='rentIn'||key==='rentOut'?M(bv):T(bv,a(bv));
   return `<div class="chip2" style="--c:${p.col}"><span class="aw">${T(en,ar)}</span><b>${nm(p)}</b><span class="meta">${val}</span></div>`}).join('');
+ const rd=S.limit?Math.min(S.round,S.limit):S.round;  // endTurn counts the round past the limit before timeUp
  open(`<div class="sm-ban"><span class="trophy" aria-hidden="true">🏆</span>${tokHTML(win)}<div><h3>${T(nm(win)+' wins!','فاز '+nm(win)+'!')}</h3>
-  <p>${T(`After ${S.round} round${S.round>1?'s':''} · net worth ${sr(Math.round(worth(win)))}`,`بعد ${a(S.round)} جولة · صافي الثروة ${sa(Math.round(worth(win)))}`)}</p></div></div>
+  <p>${T(`After ${rd} round${rd>1?'s':''} · net worth ${sr(Math.round(worth(win)))}`,`بعد ${a(rd)} جولة · صافي الثروة ${sa(Math.round(worth(win)))}`)}</p></div></div>
   <div class="sm-grid"><div class="sm-l"><div class="sm-box"><h4>${T('Final standings','الترتيب النهائي')}</h4><table class="sm-t"><thead><tr><th>#</th><th>${T('Player','اللاعب')}</th><th class="n">${T('Net worth','الثروة')}</th><th class="n">${T('Cash','النقد')}</th><th class="n">${T('Lands','عقارات')}</th><th class="n">${T('Houses / hotels','منازل / فنادق')}</th></tr></thead><tbody>${tb}</tbody></table></div>
   ${aw?`<div class="sm-box"><h4>${T('Awards','الجوائز')}</h4><div class="sm-aw">${aw}</div></div>`:''}</div>
   <div class="sm-r"><div class="sm-box sm-ch"><h4>${T('Net worth by round','الثروة عبر الجولات')}</h4>${chartSVG()}</div></div></div>

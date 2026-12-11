@@ -26,7 +26,7 @@ function notesOf(c){ // realistic spread: like the printed start (2x500 3x100 2x
  const want=[[5,2],[10,1],[20,4],[50,2],[100,3]],cnt={};let r=Math.round(c);
  for(const [v,n] of want){const k=Math.min(n,Math.floor(r/v));cnt[v]=k;r-=k*v}
  for(const v of [500,100,50,20,10,5,1]){const k=Math.floor(r/v);cnt[v]=(cnt[v]||0)+k;r-=k*v}return cnt}
-function wallet(c){let h='';const cn=notesOf(c);for(const [v,bg,ink] of NOTES){const n=cn[v];if(n)h+=`<span class="nt" style="background:${bg};border-color:${ink};color:${ink}">${v}<b>${n}</b></span>`}return h||`<span class="meta">${T('Empty wallet','المحفظة فارغة')}</span>`}
+function wallet(c){let h='';const cn=notesOf(c);for(const [v,bg,ink] of NOTES){const n=cn[v];if(n)h+=`<span class="nt" style="background:${bg};border-color:${ink};color:${ink}">${lang==='ar'?a(v):v}<b>${lang==='ar'?a(n):n}</b></span>`}return h||`<span class="meta">${T('Empty wallet','المحفظة فارغة')}</span>`}
 const tl=(en,ar)=>lang==='ar'?ar:en, tlb=(en,ar)=>lang==='both'?en+' · '+ar:tl(en,ar); // plain text in the current language: aria-labels, default names / titles
 const need=n=>['Need '+sr(n)+' more','تحتاج '+sa(n)+' إضافية'];
 function btn(act,en,ar,cls='',dis=false,why){return `<button data-act="${act}" class="${cls}" ${dis?'disabled':''}${dis&&why?` title="${esc(tlb(...why))}" aria-label="${esc(tl(en,ar)+' — '+tl(...why))}"`:''}>${T(en,ar)}</button>`}
@@ -52,7 +52,7 @@ function render(){
   $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
- const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
+ const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
  const m=ANIM.on?null:S.msg,mh=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';if($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
  if(!ANIM.on){const rc=recap();$('recap').innerHTML=rc.map(logP).join('');const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
@@ -71,7 +71,7 @@ function render(){
  {const ae=document.activeElement;if($('acts').contains(ae))ACTF=ae.dataset.act;else if(ae&&ae!==document.body)ACTF=null;
   if($('acts')._h!==ac){$('acts')._h=ac;$('acts')._t=performance.now()}$('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
-  return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+' lands',a(n)+' عقار')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
+  return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+(n===1?' land':' lands'),n?a(n)+' عقار':'لا عقارات')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
  $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
   return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
@@ -94,7 +94,7 @@ function open(h,k){if(!$('ov').classList.contains('show')){const ae=document.act
  const hd=md.querySelector('h3,h4,.dh .n');if(hd){hd.id=hd.id||'modh';md.setAttribute('aria-labelledby',hd.id)}else md.removeAttribute('aria-labelledby');
  const first=()=>md.querySelector('button:not([disabled]),input');
  if(same){const f=act&&(md.querySelector(`[data-act="${act}"]:not([disabled])`)||first());if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
- const f=first();if(f)f.focus()}
+ const f=first();if(f&&!(f.tagName==='INPUT'&&matchMedia('(pointer:coarse)').matches))f.focus()}  // don't pop the phone keyboard on open
 function close(){const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
  const r=RET;RET=null;if(r&&r.el.isConnected&&!r.el.disabled)r.el.focus({preventScroll:true});else if(r&&r.acts)ACTF=r.act||''}
 function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
@@ -103,9 +103,9 @@ function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
   rows=L.map((r,k)=>`<tr class="${k===cur?'cur':''}"><td>${T(r[0],r[1])}</td><td class="v">${M(r[2])}</td></tr>`).join('')}
  else if(s.t==='st')rows=[[1,25],[2,50],[3,100],[4,200]].map(([n,v])=>`<tr><td>${T(n===1?'Rent':'If '+n+' owned','عند امتلاك '+a(n))}</td><td class="v">${M(v)}</td></tr>`).join('');
  else rows=`<tr><td colspan="2">${T('One owned: 4× dice · Both owned: 10× dice','مرفق واحد: ٤ أضعاف النرد · المرفقان: ١٠ أضعاف')}</td></tr>`;
- const hd=s.t==='p'?`background:${s.color};color:${s.light?'#222':'#fff'}`:'background:#2b2b2b;color:#fff';
+ const hd=s.t==='p'?`background:${s.color};color:${inkOn(s.color)}`:'background:#2b2b2b;color:#fff';
  const st=o>=0?T(`Owner: ${nm(S.pl[o])}${S.m[i]?' · MORTGAGED':''}${S.h[i]?' · '+(S.h[i]===5?'hotel':S.h[i]+' house(s)'):''}`,`المالك: ${nm(S.pl[o])}${S.m[i]?' · مرهون':''}${S.h[i]?' · '+(S.h[i]===5?'فندق':a(S.h[i])+' منزل'):''}`):T('Owned by the bank','مملوكة للبنك');
- return `<div class="deed"><div class="dh" style="${hd}"><div class="t">${T('TITLE DEED','صك ملكية')}</div><div class="n">${s.en}</div><div class="a">${s.ar}</div></div>
+ return `<div class="deed"><div class="dh" style="${hd}"><div class="t">${T('TITLE DEED','صك ملكية')}</div><div class="n">${lang==='ar'?s.ar:s.en}</div><div class="a">${lang==='ar'?s.en:s.ar}</div></div>
   <div class="dic">${s.icon||''}</div><table>${rows}</table>
   <div class="df">${s.house?T(`Houses ${sr(s.house)} each · Hotel ${sr(s.house)} + 4 houses`,`المنزل ${sa(s.house)} · الفندق ${sa(s.house)} + ٤ منازل`)+'<br>':''}
   <b>${T('Price '+sr(s.price)+' · Mortgage '+sr(s.price/2),'السعر '+sa(s.price)+' · الرهن '+sa(s.price/2))}</b><br>${st}</div></div>`}
@@ -135,7 +135,7 @@ function showManage(){if(!S)return;
  const rows=mine.sort((x,y)=>x-y).map(i=>{const s=D.sp[i];const st=S.m[i]?T('Mortgaged','مرهون'):s.t==='p'?(S.h[i]===5?T('Hotel','فندق'):S.h[i]?T(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل'):mono(pid,s.g)?T('Full set · no houses','مجموعة كاملة · بلا منازل'):T('No houses','بلا منازل')):s.t==='st'?T('Railway','قطار'):T('Utility','مرفق');
   const rent=S.m[i]?T('No rent while mortgaged','لا إيجار أثناء الرهن'):s.t==='ut'?T((cnt(pid,'ut')===2?10:4)+'× dice',a(cnt(pid,'ut')===2?10:4)+' أضعاف النرد'):T('Rent','الإيجار')+' '+M(rentOf(i));
   const b=mgrBtns(i,pid,p,ok);
-  return `<div class="mcard ${S.m[i]?'m':''}"><div class="mh" style="background:${s.color||'#2b2b2b'};color:${s.t==='p'&&s.light?'#222':'#fff'}"><b>${s.en}</b><span class="ar">${s.ar}</span></div><div class="mi"><span>${st}</span><span class="rent">${rent}</span></div><div class="bt">${b}</div></div>`}).join('');
+  return `<div class="mcard ${S.m[i]?'m':''}"><div class="mh" style="background:${s.color||'#2b2b2b'};color:${s.t==='p'?inkOn(s.color):'#fff'}"><b>${s.en}</b><span class="ar">${s.ar}</span></div><div class="mi"><span>${st}</span><span class="rent">${rent}</span></div><div class="bt">${b}</div></div>`}).join('');
  open(`<h3>${T(nm(p)+' — properties','عقارات '+nm(p))}</h3><p class="meta">${T('Cash','النقد')}: <b>${M(p.cash)}</b>${S.debt?' · '+T('Owes','عليه')+' '+M(S.debt.amt):''}</p>${rows?`<div class="mgrid">${rows}</div>`:`<p>${p.cpu?T('Computer players manage their own properties.','الكمبيوتر يدير عقاراته بنفسه.'):T('No properties yet — buy some!','لا توجد عقارات بعد — اشترِ بعضها!')}</p>`}
   ${!ok&&mine.length?`<p class="meta"><b>${pid===S.cur?T('Finish the current step (card, auction or trade) to manage.','أنهِ الخطوة الحالية (بطاقة أو مزاد أو صفقة) لتتمكن من الإدارة.'):T(`View only — it's ${nm(P())}'s turn. Build, sell or mortgage on your turn.`,`للعرض فقط — الدور الآن لـ${nm(P())}. ابنِ أو بِع أو ارهن في دورك.`)}</b></p>`:''}<p class="meta">${rl().ev?T('Build houses on a full colour set evenly: each new house goes on a site with the fewest.','ابنِ منازل على المجموعة الكاملة بالتساوي: كل منزل جديد على الأرض الأقل منازل.'):T('Build houses on any site of a full colour set, in any order.','ابنِ منازل على أي أرض في المجموعة الكاملة وبأي ترتيب.')} ${T('A hotel needs 4 houses on every site of the set. Selling returns half the building cost.','الفندق يحتاج ٤ منازل على كل أراضي المجموعة. البيع يعيد نصف تكلفة المبنى.')}</p><p class="meta"><b>${T(`Bank supply: ${S.bh} houses · ${S.bt} hotels left`,`مخزون البنك: ${a(S.bh)} منزل · ${a(S.bt)} فندق`)}</b>${S.bh===0?' — '+T('no houses left to build!','لا توجد منازل متبقية للبناء!'):''}${S.bt===0?' — '+T('no hotels left!','لا توجد فنادق متبقية!'):''}</p><div class="mb"><button data-act="close">${T('Done','تم')}</button></div>`,'manage')}
 function showWin(p){if(typeof showSummary==='function')return showSummary(p);SFX.play('win');open(`<h3>${T(nm(p)+' wins!','فاز '+nm(p)+'!')}</h3><p>${T('Last player standing with '+sr(worth(p))+' in assets.','آخر لاعب صامد بأصول قيمتها '+sa(worth(p))+'.')}</p><div class="mb"><button data-act="newgame">${T('Play again','العب مجددًا')}</button></div>`)}
@@ -157,7 +157,7 @@ let QMODE=0;  // home quick start: 0 this device, 1 online room
 const lastNames=()=>{try{const v=JSON.parse(localStorage.getItem('spg-names')||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}};  // human names from the last local game
 function freshSetup(o,p){const n=[0,0],LN=o?[]:lastNames();
  const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
-  return {n:o&&k===0?myName()||c.n||'Host':c.n||((!cpu&&LN[i-1])||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1)))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
+  return {n:o&&k===0?myName()||c.n||tl('Host','المضيف'):c.n||((!cpu&&LN[i-1])||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1)))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
  if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
 const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
@@ -271,7 +271,7 @@ document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('sho
   const j=D.sp.findIndex((_,j)=>{const t=pos(j);return t[0]===r+d[0]&&t[1]===q+d[1]});if(j>=0){c.tabIndex=-1;$('c'+j).tabIndex=0;$('c'+j).focus()}return}
  if(ov||e.ctrlKey||e.metaKey||e.altKey||e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  const ctl=e.target.closest&&e.target.closest('button,a,summary,.cell'),hit=s=>{const b=$('acts').querySelector(s);if(b){e.preventDefault();b.click()}};
- if(e.repeat)return;if(e.code==='KeyR'||e.key==='r')hit('[data-act=roll],[data-act=jroll]');else if(e.key==='Enter'&&!ctl)hit('button:not([disabled])');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});
+ if(e.repeat)return;if(e.code==='KeyR'||e.key==='r')hit('[data-act=roll],[data-act=jroll]');else if(e.key==='Enter'&&!ctl)hit('[data-act=roll],[data-act=jroll],[data-act=end]');else if(e.code==='KeyE'||e.key==='e')hit('[data-act=end]')});  // Enter rolls or ends, never Buy: a stray Enter mustn't spend money
 EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();else if(k&&/^deed\d+$/.test(k))showSpace(+k.slice(4))}); // keep an open My properties dialog in step with the turn (buttons enable when your turn comes)
 // full-screen button: hide where the browser (or an embedding frame) doesn't allow it
 {const f=$('fsb');if(f&&!document.fullscreenEnabled)f.hidden=true;document.addEventListener('fullscreenchange',()=>{if(f)f.setAttribute('aria-pressed',!!document.fullscreenElement)})}

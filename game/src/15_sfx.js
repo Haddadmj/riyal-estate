@@ -31,6 +31,7 @@ const SFX=(()=>{
   sold(t){knock(t,140,.8);tone(1319,t+.12,.35,{vol:.25})},
   win(t){[523,659,784,1047].forEach((f,i)=>tone(f,t+i*.12,.25,{type:'triangle',vol:.3}));
    [523,659,784].forEach(f=>tone(f*2,t+.5,.7,{type:'triangle',vol:.14}));tone(1047,t+.5,.7,{vol:.2})},
+  turn(t){tone(784,t,.18,{vol:.3});tone(1175,t+.14,.35,{vol:.3})},  // online: this device's turn began
   click(t){tone(1800,t,.02,{type:'triangle',vol:.08})},
   rent(t){knock(t,260,.5);hiss(t+.06,.1,{freq:6000,q:2,vol:.2});tone(2637,t+.1,.5,{vol:.3});tone(3951,t+.1,.35,{vol:.12})}, // cash register: drawer + bell
   bankrupt(t){tone(392,t,1.1,{type:'sawtooth',vol:.12,f2:65});tone(294,t+.15,1,{type:'triangle',vol:.2,f2:49})}

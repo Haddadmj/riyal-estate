@@ -1,5 +1,5 @@
 const D = /*DATA*/;
-const NOTES=[[500,'#f8c99a','#b35a14'],[100,'#efe2c6','#8a6326'],[50,'#c4dcf2','#22609e'],[20,'#cfe8c4','#2f7a3c'],[10,'#fbefb0','#a8830d'],[5,'#f9d5dc','#b2405a'],[1,'#fbfaf4','#6b6b6b']];
+const NOTES=[[500,'#f8c99a','#8f4408'],[100,'#efe2c6','#6e4c18'],[50,'#c4dcf2','#22609e'],[20,'#cfe8c4','#235f2e'],[10,'#fbefb0','#765c05'],[5,'#f9d5dc','#93304a'],[1,'#fbfaf4','#6b6b6b']];
 const PCOL=['#0d7a5f','#c0392b','#1d4fb8','#b8860b','#7b1fa2','#263238','#00838f','#ad1457','#6b7a12','#d35400'];
 const MAXP=8; // player cap (local, online, room check); up to PCOL.length / D.toks.length (10) works as is, higher needs more colours + tokens
 const AD='٠١٢٣٤٥٦٧٨٩', a=n=>String(n).replace(/\d/g,d=>AD[d]);
@@ -9,6 +9,8 @@ const M=n=>`<span class="nE">${sr(n)}</span><span class="nA">${sa(n)}</span>`;
 const T=(en,ar)=>`<span class="en">${en}</span><span class="ar">${String(ar).replace(/ · /g,'، ')}</span>`;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
+// text colour for a #rrggbb background: whichever of dark/white contrasts more (WCAG luminance)
+const inkOn=h=>{const c=[1,3,5].map(i=>{const x=parseInt(h.slice(i,i+2),16)/255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.179?'#222':'#fff'};
 const EFF={ch:[{mv:0},{mv:39},{mv:32},{mv:9},{near:'st'},{near:'st'},{near:'ut'},{gain:50},{free:1},{back:3},{jail:1},{rep:[25,100]},{pay:15},{mv:5},{payall:50},{gain:150}],
  cc:[{mv:0},{gain:200},{pay:50},{gain:50},{free:1},{jail:1},{gain:100},{gain:20},{collect:10},{gain:100},{pay:100},{pay:50},{gain:25},{rep:[40,115]},{gain:10},{gain:100}]};
 const shuffle=x=>{for(let i=x.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[x[i],x[j]]=[x[j],x[i]]}return x};

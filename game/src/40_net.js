@@ -7,6 +7,8 @@ const CAP=async n=>{try{return window.claude&&typeof window.claude.use==='functi
  NET.runsCpu=function(){if(this.on&&S&&S.lobby)return false;return r0.call(this)}})();
 const netCode=()=>{const L='ABCDEFGHJKMNPQRSTUVWXYZ',N='23456789',r=s=>s[Math.random()*s.length|0];return r(L)+r(L)+r(L)+'-'+r(N)+r(N)+r(N)};
 const okCode=c=>/^[A-Z]{3}-[2-9]{3}$/.test(c||'');
+const fixCode=c=>{const r=String(c||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();return r.length===6?r.slice(0,3)+'-'+r.slice(3):r};  // accept "qym238", "QYM 238"
+const joinURL=()=>location.origin+location.pathname+'?join='+NETX.code;
 const myName=()=>{try{return localStorage.getItem('spg-name')||''}catch(e){return ''}};
 const clean=s=>String(s==null?'':s).replace(/<[^>]*>?/g,'').replace(/[<>]/g,'').slice(0,600);
 // ---- validation of anything received ----
@@ -60,6 +62,11 @@ async function netCheckDice(sq,d,who,q,cont){const note=(en,ar)=>{NETX.warn.unsh
  if(!bad){NETX.dseq=sq;try{const r=await Promise.race([NETX.rm.rollAt(sq),sleep(5000).then(()=>null)]);bad=!!r&&!(r.d[0]===d[0]&&r.d[1]===d[1])}catch(e){bad=e&&e.code==='not-found'}}
  else if(Number.isInteger(sq))NETX.dseq=Math.max(NETX.dseq,sq);
  if(bad)note(`⚠ Dice not from server: ${who} rolled ${d[0]} + ${d[1]}.`,`⚠ النرد ليس من الخادم: ${who} رمى ${a(d[0])} + ${a(d[1])}.`)}
+// online: chime, buzz and a tab-title dot when the turn comes to this device
+let WASMINE=false;const TITLE0=document.title;
+EXT_RENDER.push(()=>{const m=!!(NET.on&&S&&!S.over&&!S.lobby&&S.code&&!P().cpu&&NET.mine(S.cur));
+ if(m&&!WASMINE){SFX.play('turn');try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}}
+ WASMINE=m;const t=m?'● '+tl('Your turn','دورك')+' · '+TITLE0:TITLE0;if(document.title!==t)document.title=t});
 EXT_RENDER.push(()=>{const l=$('log');if(NET.on&&l&&NETX.warn.length)l.insertAdjacentHTML('afterbegin',NETX.warn.map(w=>`<p class="nerr"><span class="en">${w.en}</span><span class="ar">${w.ar}</span></p>`).join(''))});
 // ---- receiving ----
 function netApply(body,force){
@@ -152,25 +159,26 @@ function netPill(){const el=$('netpill');if(!el)return;el.classList.toggle('on',
  el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}`;el.title=me?'You are '+me.n:''}
 const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id="nn${k}" class="nin" value="${esc(c.n)}" maxlength="16" aria-label="Name" ${k===0?'':''}>
  <button class="tgl" data-act="nett${k}" aria-pressed="${!!c.cpu}" ${k===0?'disabled':''}>${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Friend','صديق')}</button></div>${tokMenu(NETX.cfg,k,'net')}`;
-function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?'Player '+(k+1):'Host')})}
+function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?tl('Player '+(k+1),'لاعب '+a(k+1)):tl('Host','المضيف'))})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
  open(`<h3>${T('Play online','العب أونلاين')}</h3><p class="meta">${T('Checking online play…','جارٍ التحقق من اللعب أونلاين…')}</p>`,'online');
  NETX.db=NETX.db||await CAP('db');
  if(!NETX.db){open(`<h3>${T('Play online','العب أونلاين')}</h3><p>${T('Online rooms aren\'t available in this view. Open the game from its claude.ai link while signed in, with at least Contributor access, to create or join a room. Pass-and-play still works here.','الغرف الأونلاين غير متاحة في هذا العرض. افتح اللعبة من رابطها في claude.ai وأنت مسجّل الدخول، بصلاحية «مساهم» على الأقل، لإنشاء غرفة أو الانضمام إليها. اللعب على جهاز واحد ما زال متاحًا هنا.')}</p><div class="mb"><button data-act="close">${T('OK','حسنًا')}</button></div>`,'online');return}
  open(`<h3>${T('Play online','العب أونلاين')}</h3>
+ <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
+ <input id="njcode" class="nin" value="${esc(NETX.joinCode||'')}" placeholder="ABC-234" maxlength="8" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" aria-label="${tl('Room code','رمز الغرفة')}">
+ <input id="njname" class="nin" placeholder="${esc(T('Your name (optional)','اسمك (اختياري)').replace(/<[^>]+>/g,' ').trim())}" maxlength="16" value="${esc(myName())}" aria-label="${tl('Your name (optional)','اسمك (اختياري)')}">
+ <p class="meta">${T('Your name finds your seat if the host already named it.','يساعد اسمك في إيجاد مقعدك إذا سمّاه المضيف.')}</p>
+ <p class="nerr" id="nerr"></p>
+ <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button></div>
+ <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
  ${preBar()}<p><b>${T('Create a room','أنشئ غرفة')}</b> — ${T('you host; friends join with the code on their own phones.','أنت المضيف، وينضم أصدقاؤك بالرمز من أجهزتهم.')}</p>
  ${NETX.cfg.map(seatCfgRow).join('')}
  <div class="mb"><button class="alt" data-act="netadd" ${NETX.cfg.length>=MAXP?'disabled':''}>${T('+ Seat','+ مقعد')}</button><button class="alt" data-act="netrem" ${NETX.cfg.length<=2?'disabled':''}>${T('− Seat','− مقعد')}</button></div>
  <div class="mb">${[[20,'20 rounds','٢٠ جولة'],[30,'30 rounds','٣٠ جولة'],[0,'Classic','كلاسيكية']].map(([v,e,r])=>`<button class="tgl" data-act="netlen${v}" aria-pressed="${NETX.lim===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}${preSaveRow()}<div class="mb"><button data-act="netcreate">${T('Create room','أنشئ الغرفة')}</button></div>
- <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
- <p><b>${T('Join a room','انضم إلى غرفة')}</b></p>
- <input id="njcode" class="nin" value="${esc(NETX.joinCode||'')}" placeholder="ABC-234" maxlength="7" autocapitalize="characters" aria-label="Room code">
- <input id="njname" class="nin" placeholder="${esc(T('Your name (optional)','اسمك (اختياري)').replace(/<[^>]+>/g,' ').trim())}" maxlength="16" value="${esc(myName())}" aria-label="Your name (optional)">
- <p class="meta">${T('Your name finds your seat if the host already named it.','يساعد اسمك في إيجاد مقعدك إذا سمّاه المضيف.')}</p>
- <p class="nerr" id="nerr"></p>
- <div class="mb"><button data-act="netjoin">${T('Join','انضم')}</button><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
+ <div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button></div>`,'online')}
 function showLobby(){if(!S||!NET.on)return;
  const rows=S.pl.map((p,k)=>{let st,act='';
   if(p.tko){st=T('Away · computer playing','غير متصل · يلعب الكمبيوتر');if(!NET.host&&!S.pl.some(q=>q.dev===DEV))act=`<button data-act="netclaim${k}">${T('This is me','هذا أنا')}</button>`}
@@ -180,8 +188,8 @@ function showLobby(){if(!S||!NET.on)return;
   return `<div class="nseat">${chip}<div class="nsn"><b>${nm(p)}</b><span class="meta">${st}</span></div>${act}</div>${mine&&NETX.look?lookMenu(k):''}`}).join('');
  const open1=S.pl.some(p=>!p.cpu&&!p.dev),meSeat=S.pl.some(p=>p.dev===DEV);
  open(`<h3>${T('Room','الغرفة')}</h3><div class="ncode">${esc(NETX.code)}</div>
- <div class="mb"><button class="alt" data-act="netcopy">${T('Copy code','انسخ الرمز')}</button></div>
- <p class="meta">${T('Friends tap Online → Join and enter this code. Everyone needs access to this game page on claude.ai (Contributor or above).','يضغط أصدقاؤك «أونلاين» ← «انضم» ويكتبون الرمز. يحتاج الجميع إلى صلاحية «مساهم» على الأقل لصفحة اللعبة في claude.ai.')}</p>
+ <div class="mb"><button class="alt" data-act="netcopy">${T('Share invite link','شارك رابط الدعوة')}</button></div>
+ <p class="meta">${T('Send friends the link, or they tap Online → Join and type this code.','أرسل الرابط لأصدقائك، أو يضغطون «أونلاين» ← «انضم» ويكتبون الرمز.')}</p>
  ${!meSeat&&!NET.host&&S.pl.some(p=>!p.cpu&&!p.dev&&dflt(p.n))?`<input id="njname" class="nin" maxlength="16" value="${esc(myName())}" placeholder="${esc(T('Your name','اسمك').replace(/<[^>]+>/g,' ').trim())}" aria-label="Your name">`:''}
  ${rows}<p class="nerr" id="nerr"></p>
  <div class="mb">${S.lobby&&NET.host?`<button data-act="netstart" ${open1?'disabled':''}>${T(open1?'Waiting for players…':'Start game',open1?'بانتظار اللاعبين…':'ابدأ اللعب')}</button>`:''}
@@ -194,12 +202,12 @@ window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('
  if(x==='newgame'||x==='start'){e.stopImmediatePropagation();e.preventDefault();showLobby();const er=$('nerr');if(er)er.innerHTML=T('Leave the room first to start a local game.','غادر الغرفة أولًا لبدء لعبة محلية.')}},true);
 EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x==='netopen'){if(!(NET.on&&S&&S.code))freshSetup(1);showOnline();return true}
- if(x==='netadd'){netReadCfg();NETX.cfg.push({n:'Friend',cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
+ if(x==='netadd'){netReadCfg();NETX.cfg.push({n:tl('Friend','صديق'),cpu:false,t:freeTok(NETX.cfg)});TKPICK=-1;showOnline();return true}
  if(x==='netrem'){netReadCfg();NETX.cfg.pop();TKPICK=-1;showOnline();return true}
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}
  let m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
- m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;showOnline();return true}
+ m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(+m[1]+1),'كمبيوتر '+a(+m[1]+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');showOnline();return true}
  if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
   for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
   const cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));
@@ -207,23 +215,26 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
   S=newState(cfg,NETX.lim,HR);S.code=code;S.hostDev=DEV;S.lobby=true;NET.host=true;syncVis();UNDO=null;
   say(`Room ${code} created — waiting for players.`,`أُنشئت الغرفة ${code} — بانتظار اللاعبين.`);
   if(!await netConnect(code,true)){showOnline();return}go();showLobby()})();return true}
- if(x==='netjoin'){const code=(($('njcode')||{}).value||'').trim().toUpperCase().replace(/\s/g,''),name=(($('njname')||{}).value||'').trim().slice(0,16);
+ if(x==='netjoin'){const code=fixCode(($('njcode')||{}).value),name=(($('njname')||{}).value||'').trim().slice(0,16);
   const er=$('nerr');if(!okCode(code)){if(er)er.innerHTML=T('Enter a code like ABC-234.','أدخل رمزًا مثل ABC-234.');return true}
   (async()=>{if(er)er.innerHTML=T('Joining…','جارٍ الانضمام…');const db=NETX.db||await CAP('db');NETX.db=db;
    let snap=null;try{snap=db&&await db.doc('rooms/'+code).get()}catch(e){}
    if(!snap||!snap.exists||!validS((snap.data()||{}).S)){const e2=$('nerr');if(e2)e2.innerHTML=T('Room not found — check the code.','لم يتم العثور على الغرفة — تحقق من الرمز.');return}
    NET.host=false;S=null;await netConnect(code,false);if(!S||snap.data().S.seq>=S.seq)netApply(snap.data(),true);showLobby();   // the live subscription may already have a newer state
    if(S&&!S.pl.some(p=>p.dev===DEV)){const me=p=>!!name&&p.n.toLowerCase()===name.toLowerCase(),os=S.lobby?S.pl.filter(p=>!p.cpu&&!p.dev):[],
-     pick=S.pl.find(p=>away(p)&&me(p))||os.find(me)||(os.length===1?os[0]:null)||(name?os.find(p=>dflt(p.n)):null);if(pick)netClaim(S.pl.indexOf(pick),name)}})();return true}
+     pick=S.pl.find(p=>away(p)&&me(p))||os.find(me)||(os.length===1?os[0]:null)||(name?os.find(p=>dflt(p.n)):null);if(pick)netClaim(S.pl.indexOf(pick),name)
+    else if(!S.pl.some(p=>!p.cpu&&(!p.dev||away(p)))){const e3=$('nerr');if(e3)e3.innerHTML=T('All seats are taken — you\'re watching this game.','كل المقاعد مشغولة — أنت تشاهد هذه اللعبة.')}}})();return true}
  m=x.match(/^netclaim(\d+)$/);if(m){const n=(($('njname')||{}).value||myName()||'').trim().slice(0,16);netClaim(+m[1],n);return true}
- m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n='Computer '+(+m[1]+1);go();showLobby()}return true}
+ m=x.match(/^netcpu(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.dev){p.cpu=true;p.lvl='normal';p.n=tl('Computer '+(+m[1]+1),'كمبيوتر '+a(+m[1]+1));go();showLobby()}return true}
  if(x==='netstart'&&NET.host&&S&&S.lobby&&!S.pl.some(p=>!p.cpu&&!p.dev)){S.lobby=false;close();say(`Online game started! ${nm(P())} goes first.`,`بدأت اللعبة أونلاين! يبدأ ${nm(P())}.`);go();return true}
  if(x==='netlook'){NETX.look=!NETX.look;showLobby();return true}
  m=x.match(/^netl([tc])(\d+)$/);if(m){m[1]==='t'?netLook(+m[2],null):netLook(null,PCOL[+m[2]]);return true}
- if(x==='netcopy'){try{navigator.clipboard.writeText(NETX.code).then(()=>{b.innerHTML=T('Copied ✓','تم النسخ ✓')},()=>{})}catch(e){}return true}
+ if(x==='netcopy'){const url=joinURL(),done=()=>{b.innerHTML=T('Link copied ✓','تم نسخ الرابط ✓')},fail=()=>{const er=$('nerr');if(er)er.innerHTML=T('Couldn\'t copy — share this link: ','تعذّر النسخ — شارك هذا الرابط: ')+esc(url)};
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:document.title,text:tl('Join my Riyal Estate game: '+NETX.code,'انضم إلى لعبتي في عقارات: '+NETX.code),url}).catch(()=>{});return true}
+  try{navigator.clipboard.writeText(url).then(done,fail)}catch(e){fail()}return true}
  if(x==='netleave'){netLeave();return true}
  return false});
-const dflt=n=>/^Friend( \d+)?$/.test(n||'');   // seat the host left unnamed
+const dflt=n=>/^(Friend|صديق)( [0-9٠-٩]+)?$/.test(n||'');   // seat the host left unnamed
 // keep the name the host gave the seat; only an unnamed seat takes the joiner's name
 // token / colour choice in the lobby: only ones no other seat uses
 const lookMenu=k=>{const p=S.pl[k],o=S.pl.filter((_,j)=>j!==k);
@@ -238,10 +249,10 @@ async function netLook(tok,col){const k=S?S.pl.findIndex(p=>p.dev===DEV):-1;if(k
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat:k,tok:tok??null,col:col??null,at:Date.now()})}catch(e){}}
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
  try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
- try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr'),c=e&&e.code;if(er)er.innerHTML=c==='full'?T('The room is full.','الغرفة ممتلئة.'):c==='gone'||c==='not-found'?T('This room no longer exists.','لم تعد هذه الغرفة موجودة.'):T('Couldn\'t claim the seat — you may only have view access.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
+ try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr'),c=e&&e.code;if(er)er.innerHTML=c==='full'?T('The server is busy right now — try again in a few minutes.','الخادم مشغول الآن — حاول بعد دقائق.'):c==='gone'||c==='not-found'?T('This room no longer exists.','لم تعد هذه الغرفة موجودة.'):T('Couldn\'t claim the seat — you may only have view access.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
 // link ?join=CODE (admin page) opens the join form with the code filled in
-setTimeout(()=>{const c=(new URLSearchParams(location.search).get('join')||'').toUpperCase();if(!okCode(c))return;history.replaceState(null,'',location.pathname);
- if(NET.on&&NETX.code===c)return;NETX.joinCode=c;freshSetup(1);showOnline();const i=$('njcode');if(i)i.scrollIntoView({block:'center'})},300);
+setTimeout(()=>{const c=fixCode(new URLSearchParams(location.search).get('join'));if(!okCode(c))return;history.replaceState(null,'',location.pathname);
+ if(NET.on&&NETX.code===c)return;NETX.joinCode=c;freshSetup(1);showOnline();const i=$('njname');if(i)i.focus()},300);
 // rejoin a remembered room after a refresh
 setTimeout(async()=>{let r=null;try{r=JSON.parse(localStorage.getItem('spg-room')||'null')}catch(e){}
  if(!r||!okCode(r.code))return;const db=await CAP('db');if(!db)return;NETX.db=db;

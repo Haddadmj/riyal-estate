@@ -17,7 +17,7 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Cairo,system-ui,sans-serif;overflow-x:clip}
 button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:8px 14px;font-weight:700}
-button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}button:disabled{opacity:.6;cursor:not-allowed}
+button:focus-visible,.cell:focus-visible{outline:3px solid var(--gold);outline-offset:2px;box-shadow:0 0 0 2px #14211c}  /* dark ring under the gold: visible on cream squares too */button:disabled{opacity:.6;cursor:not-allowed}
 .ar{font-family:Cairo,sans-serif;direction:rtl;unicode-bidi:isolate}
 body.l-en .ar,body.l-ar .en,body.l-ar .nE,body:not(.l-ar) .nA{display:none!important}
 body.l-both .ar.blk{display:block}
@@ -115,13 +115,14 @@ body.l-ar .acts button .ar,body.l-en .acts button .en{display:inline}
 .log .chev{transition:transform .2s;flex:none;opacity:.7}.log:not([open]) .chev{transform:rotate(-90deg)}.log[open] summary{margin-bottom:6px}.log p{margin:0;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .log p .ar{display:block}.log p.lrnd{font-size:12px;font-weight:700;color:var(--mute);border-bottom:2px solid var(--line);padding-top:10px}.log p.lrnd .ar{display:inline}
 .note{font-size:13px;color:var(--mute);margin-top:12px}
+@media (pointer:coarse){.keyhint{display:none}}
 </style>
 <section class="band2">
- <div class="tips" id="tips" hidden><p><span class="en">First game? Tap any square to see its deed. Roll the dice to move, then buy or auction where you land and end your turn. My properties (build, sell, mortgage) and Trade are the buttons under the players. Keys: R rolls, E ends the turn.</span><span class="ar">أول لعبة؟ اضغط أي مربع لترى صكه. ارمِ النرد لتتحرك، ثم اشترِ المكان أو اطرحه في المزاد وأنهِ دورك. «عقاراتي» (بناء، بيع، رهن) و«تبادل» هما الزران أسفل اللاعبين. المفاتيح: R للرمي، E لإنهاء الدور.</span></p><button data-act="tipsok"><span class="en">Got it</span><span class="ar">فهمت</span></button></div>
+ <div class="tips" id="tips" hidden><p><span class="en">First game? Tap any square to see its deed. Roll the dice to move, then decide whether to buy where you land, and end your turn. My properties (build, sell, mortgage) and Trade are the buttons under the players.<span class="keyhint"> Keys: R rolls, E ends the turn.</span></span><span class="ar">أول لعبة؟ اضغط أي مربع لترى صكه. ارمِ النرد لتتحرك، ثم قرّر هل تشتري المكان الذي تقف عليه، وأنهِ دورك. «عقاراتي» (بناء، بيع، رهن) و«تبادل» هما الزران أسفل اللاعبين.<span class="keyhint"> المفاتيح: R للرمي، E لإنهاء الدور.</span></span></p><button data-act="tipsok"><span class="en">Got it</span><span class="ar">فهمت</span></button></div>
  <div class="players" id="players"></div>
  <div class="row2"><button data-act="manage"><span class="en">My properties</span> <span class="ar">عقاراتي</span></button><button data-act="trade"><span class="en">Trade</span> <span class="ar">تبادل</span></button><button data-act="rules"><span class="en">How to play</span> <span class="ar">طريقة اللعب</span></button></div>
  <details class="log" id="logbox" open><summary><h2><span class="en">Game log</span> <span class="ar">سجل اللعبة</span></h2><svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div id="log"></div></details>
- <p class="note"><span class="en">Play riyals are game money only. Skipped properties go to auction. Use Trade to swap properties and cash with other players.</span><span class="ar blk">ريالات اللعب للعب فقط. العقار الذي لا يُشترى يُطرح في المزاد، واستخدم «تبادل» لمبادلة العقارات والنقود مع اللاعبين.</span></p>
+ <p class="note"><span class="en">Play riyals are game money only. Use Trade to swap properties and cash with other players.</span><span class="ar blk">ريالات اللعب للعب فقط. استخدم «تبادل» لمبادلة العقارات والنقود مع اللاعبين.</span></p>
 </section>
 
 <style>
@@ -217,10 +218,10 @@ main.table.zm #acts:empty{display:none}main.table.zm~.bstrip .zbtn{position:fixe
 .cell.gop{animation:gop calc(.7s*var(--spd,1))}@keyframes gop{40%{box-shadow:inset 0 0 0 5px var(--gold);background:#fff3c4}}
 .pc.bust{animation:bust calc(1s*var(--spd,1)) forwards}@keyframes bust{40%{filter:grayscale(1)}100%{filter:grayscale(1);opacity:0;transform:scale(.5) rotate(-30deg)}}
 .flyn.cf{top:-30px;transition:none;animation:cf calc(2s*var(--spd,1)) ease-in forwards}@keyframes cf{to{transform:translate(var(--x),105vh) rotate(var(--r))}}
-.flip{perspective:1000px;width:min(100%,360px);aspect-ratio:2/1.15;margin:0 auto;animation:deal .45s cubic-bezier(.2,.8,.3,1.2)}
+.flip{perspective:1000px;width:min(100%,360px);margin:0 auto;animation:deal .45s cubic-bezier(.2,.8,.3,1.2)}
 @keyframes deal{0%{transform:translateY(40px) scale(.5) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
-.fin{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.3,.7,.3,1);transform-style:preserve-3d}.flip.show .fin{transform:rotateY(180deg)}
-.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:12px}
+.fin{position:relative;display:grid;min-height:207px;width:100%;transition:transform .7s cubic-bezier(.3,.7,.3,1);transform-style:preserve-3d}.flip.show .fin{transform:rotateY(180deg)}
+.face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:12px}
 .fb{display:grid;place-items:center;color:#fff;border:2px solid #111;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.12) 0 6px,transparent 6px 14px)!important}
 .fbi{text-align:center;font:900 16px/1.3 Cairo;border:2px solid #fff;border-radius:10px;padding:10px 18px}.fbi svg{width:46px;height:46px;color:#fff;fill:#fff}
 .ff{transform:rotateY(180deg)}.ff .card{height:100%;display:flex;flex-direction:column}.ff .card .bd{flex:1;display:flex;flex-direction:column;justify-content:center;padding:12px 14px;font-size:16px}
