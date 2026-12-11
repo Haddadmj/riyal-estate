@@ -40,7 +40,7 @@ function logHTML(){const L=S.log,brk=[];let prev=L.length<80?0:null; // the roun
  L.slice(0,40).forEach((l,j)=>{h+=logP(l);if(brk[j]&&--r>0&&j<39)h+=`<p class="lrnd">${T('Round '+r,'الجولة '+a(r))}</p>`});return h}
 // lines from other players since this seat's last turn (shown at the start of a turn)
 function recap(){if(S.ph!=='roll'||S.again||P().cpu||!NET.mine(S.cur))return [];const o=[];
- for(let j=1;j<S.log.length&&o.length<3;j++){const l=S.log[j];if(logWho(l)===S.cur&&!isTurn(l))break;if(!isTurn(l))o.push(l)}return o.reverse()}
+ for(let j=1;j<S.log.length&&o.length<3;j++){const l=S.log[j];if(logWho(l)===S.cur&&!isTurn(l))break;if(!isTurn(l)&&!/ rolled \d+ \+ \d+/.test(l.en))o.push(l)}return o.reverse()}  // dice rolls are noise in a summary
 const cellLbl=i=>{const s=D.sp[i],o=S.own[i],on=S.pl.filter((q,k)=>!q.out&&(VIS[k]??q.pos)===i);
  return [tl(s.en,s.ar),o>=0&&tl('owner '+S.pl[o].n,'المالك '+S.pl[o].n),S.m[i]&&tl('mortgaged','مرهون'),S.h[i]&&(S.h[i]===5?tl('hotel','فندق'):tl(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل')),on.length&&tl('here: ','هنا: ')+on.map(q=>q.n).join(lang==='ar'?'، ':', ')].filter(Boolean).join(lang==='ar'?'، ':', ')};
 let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1'}catch(e){} // ACTF: keep focus on the action buttons; RET: focus to restore when a dialog closes
@@ -60,8 +60,8 @@ function render(){
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
  const p=P();$('who').classList.toggle('pill',!S.over);$('who').style.setProperty('--pcol',p.col);$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
- const m=ANIM.on?null:S.msg,mh=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';if($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
- if(!ANIM.on){const rc=recap();$('recap').innerHTML=rc.map(logP).join('');const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
+ const m=ANIM.on?null:S.msg,mh=m?`<span class="${isTurn(m)?'vh ':''}en">${m.en}</span><span class="${isTurn(m)?'vh ':''}ar">${m.ar}</span>`:'';  // "X's turn." stays for screen readers only: the banner shows itif($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
+ if(!ANIM.on){const rc=recap();const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
  const tp=$('tips');if(tp)tp.hidden=TIPS||S.over||!!S.lobby;
  let ac='';const human=!p.cpu&&!S.over&&!ANIM.on&&NET.mine(S.cur);
  if(human){
