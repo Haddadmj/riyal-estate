@@ -47,6 +47,14 @@ let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1
 // trade dialogs: hide the dialog to look at the board, then come back to it
 const peekBtn=()=>`<div class="mb"><button class="alt" data-act="peek">${T('Show board','اعرض اللوحة')}</button></div>`;
 document.addEventListener('click',e=>{if(!$('ov').classList.contains('peek')||e.target.closest('#unpeek'))return;e.stopImmediatePropagation();e.preventDefault()},true);  // while peeking, only "Back" works
+// dialogs taller than the screen: a round arrow shows there is more below; tap it to scroll down
+function moreChk(){let b=$('more');const md=$('mod'),ov=$('ov');
+ if(!b){b=document.createElement('button');b.id='more';b.hidden=true;b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  b.onclick=()=>md.scrollBy({top:md.clientHeight*.7,behavior:'smooth'});document.body.appendChild(b)}
+ b.setAttribute('aria-label',tl('More below','المزيد بالأسفل'));
+ const on=ov.classList.contains('show')&&!ov.classList.contains('peek')&&md.scrollHeight-md.scrollTop-md.clientHeight>16;b.hidden=!on;if(!on)return;
+ const r=md.getBoundingClientRect(),st=md.querySelector('.mb.stk');b.style.left=(r.left+r.width/2)+'px';b.style.bottom=(innerHeight-r.bottom+(st?st.offsetHeight:0)+10)+'px'}
+$('mod').addEventListener('scroll',moreChk,{passive:true});$('mod').addEventListener('toggle',()=>requestAnimationFrame(moreChk),true);addEventListener('resize',moreChk);
 // short notice at the bottom of the screen, e.g. a computer's answer to your trade
 function toast(en,ar){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}
  t.innerHTML=T(en,ar);t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3500)}
@@ -101,12 +109,12 @@ function go(){const pub=S&&!NET.applying;if(pub)S.seq=(S.seq||0)+1;save();if(pub
 // ---------- modals ----------
 function open(h,k){if(!$('ov').classList.contains('show')){const ae=document.activeElement;RET=ae&&ae!==document.body?{el:ae,act:ae.dataset&&ae.dataset.act,acts:!!ae.closest('#acts')}:null}
  const md=$('mod'),same=!!k&&$('ov').dataset.k===k&&$('ov').classList.contains('show'),top=md.scrollTop,act=document.activeElement&&md.contains(document.activeElement)&&document.activeElement.dataset.act;
- $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction','setup'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();
+ $('tip').classList.remove('on');md.innerHTML=h;md.classList.toggle('wide',['manage','tradeb','rules','auction','setup'].includes(k));md.classList.toggle('xwide',k==='summary');$('ov').dataset.k=k||'';$('ov').classList.add('show');markAr();md.scrollTop=0;requestAnimationFrame(moreChk);
  const hd=md.querySelector('h3,h4,.dh .n');if(hd){hd.id=hd.id||'modh';md.setAttribute('aria-labelledby',hd.id)}else md.removeAttribute('aria-labelledby');
  const first=()=>md.querySelector('button:not([disabled]),input');
  if(same){const f=act&&(md.querySelector(`[data-act="${act}"]:not([disabled])`)||first());if(f)f.focus({preventScroll:true});md.scrollTop=top;return} // re-render of the same dialog: keep scroll + focus
- const f=first();if(f&&!(f.tagName==='INPUT'&&matchMedia('(pointer:coarse)').matches))f.focus()}  // don't pop the phone keyboard on open
-function close(){$('ov').classList.remove('peek');{const u=$('unpeek');if(u)u.hidden=true}const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
+ const f=first();if(f&&!(f.tagName==='INPUT'&&matchMedia('(pointer:coarse)').matches))f.focus({preventScroll:true})}  // open at the top, even when the first button is far down  // don't pop the phone keyboard on open
+function close(){$('ov').classList.remove('peek');{const m=$('more');if(m)m.hidden=true}{const u=$('unpeek');if(u)u.hidden=true}const ae=document.activeElement;if($('mod').contains(ae))ae.blur();$('ov').classList.remove('show');$('ov').dataset.k='';
  const r=RET;RET=null;if(r&&r.el.isConnected&&!r.el.disabled)r.el.focus({preventScroll:true});else if(r&&r.acts)ACTF=r.act||''}
 function deedHTML(i){const s=D.sp[i],o=S?S.own[i]:-1;let rows='',cur=-1;
  if(s.t==='p'){cur=S&&o>=0?(S.h[i]?S.h[i]+1:mono(o,s.g)?1:0):-1;
