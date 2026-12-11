@@ -60,5 +60,5 @@ Room data: `~apps/stacks/riyal/state/data/docs.json` on the server.
 - `board_fold.blend`, three scenes: `Scene` (quarter-folding board), `GameBox` (green box, standing money grooves),
   `GameBox_Heritage` (light-wood box like a nostalgia edition: notched dividers hold notes upright, one denomination per notch).
 - Textures are PNGs in the same folder, screenshotted from the print HTML: `board_face.png` (`.board` of `kit_both.html`),
-  `lid_heritage.png` (`#lid` of `lid_heritage.html`), `notes/note_*.png` (one `.note` per denomination). Regenerate them after design changes.
+  `lid_heritage.png` (`#lid` of `lid_heritage.html`), `notes/note_*.png` (one `.note` per denomination). Regenerate them after design changes. Textures, renders and videos are not in git (see `.gitignore`); regenerate the textures before opening the `.blend` on a fresh clone.
 - `riyal_estate_full_long.mp4` (100 s): box opens, board unfolds, 16 notes per notch, SR 1,500 dealt to 4 players, tokens on GO, decks and dice placed.

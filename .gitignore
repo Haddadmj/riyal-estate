@@ -5,3 +5,5 @@ node_modules/
 vps/data/
 __pycache__/
 .claude/worktrees/
+print/blender/**/*.png
+print/blender/*.mp4
