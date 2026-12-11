@@ -28,6 +28,7 @@ def shade(hex_, k):  # k<1 darker, mix toward black
 def tint(hex_, k):
     h = hex_.lstrip("#"); r, g, b = (int(h[i:i+2], 16) for i in (0, 2, 4))
     return "#%02x%02x%02x" % tuple(int(v + (255 - v) * k) for v in (r, g, b))
+ICON_K = {"#f3d21c": 0.50}  # yellow is light: a darker icon keeps 3:1 on the darkest owner tint (#79690e)
 def land_icon(name, color):
-    c = shade(color, .62); l = tint(color, .6)
+    c = shade(color, ICON_K.get(color, .62)); l = tint(color, .6)
     return f'<svg class="lic" viewBox="0 0 40 30">{LAND_ICON[name](c, l)}</svg>'
