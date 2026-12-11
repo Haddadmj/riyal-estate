@@ -16,4 +16,4 @@ docker compose pull            # fails (and changes nothing running) if the tag 
 docker compose up -d
 docker compose ps
 REMOTE
-curl -fsS https://riyal.mhaddad.dev/healthz && echo " · riyal now on $TAG"
+curl -fsS --retry 10 --retry-all-errors --retry-delay 2 https://riyal.mhaddad.dev/healthz && echo " · riyal now on $TAG"
