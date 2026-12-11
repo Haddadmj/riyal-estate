@@ -17,7 +17,7 @@ s=inject(s,'<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Riyal Estate">''')
-s=inject(s,' <button class="tb" data-act="newgame">','''<button class="tb2" id="instb" style="display:none"><span class="en">Install app</span><span class="ar">ثبّت التطبيق</span></button>
+s=inject(s,'<span id="toolsEnd" hidden></span>','''<button class="tb2" id="instb" style="display:none"><span class="en">Install app</span><span class="ar">ثبّت التطبيق</span></button>
  <button class="tb2" id="ioshint" style="display:none;font-size:11px;min-height:30px;padding:2px 10px;white-space:nowrap" title="Tap to hide · اضغط للإخفاء"><span class="en">Share → Add to Home Screen</span><span class="ar">مشاركة ← إضافة إلى الشاشة الرئيسية</span></button>
 ''',after=False)
 s=inject(s,'</body>','''<script>

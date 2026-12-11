@@ -44,15 +44,21 @@ function recap(){if(S.ph!=='roll'||S.again||P().cpu||!NET.mine(S.cur))return [];
 const cellLbl=i=>{const s=D.sp[i],o=S.own[i],on=S.pl.filter((q,k)=>!q.out&&(VIS[k]??q.pos)===i);
  return [tl(s.en,s.ar),o>=0&&tl('owner '+S.pl[o].n,'المالك '+S.pl[o].n),S.m[i]&&tl('mortgaged','مرهون'),S.h[i]&&(S.h[i]===5?tl('hotel','فندق'):tl(S.h[i]+' house'+(S.h[i]>1?'s':''),a(S.h[i])+' منزل')),on.length&&tl('here: ','هنا: ')+on.map(q=>q.n).join(lang==='ar'?'، ':', ')].filter(Boolean).join(lang==='ar'?'، ':', ')};
 let ACTF=null,RET=null,TIPS=false;try{TIPS=localStorage.getItem('spg-tips')==='1'}catch(e){} // ACTF: keep focus on the action buttons; RET: focus to restore when a dialog closes
+// short notice at the bottom of the screen, e.g. a computer's answer to your trade
+function toast(en,ar){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}
+ t.innerHTML=T(en,ar);t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),3500)}
+// scroll box (not the page) so el is visible: the score strip sideways, the desktop side column down
+let LASTCUR=-1;const inView=(el,box)=>{if(!el||!box)return;const e=el.getBoundingClientRect(),b=box.getBoundingClientRect();
+ if(e.left<b.left||e.right>b.right)box.scrollLeft+=e.left-b.left-(b.width-e.width)/2;if(e.top<b.top||e.bottom>b.bottom)box.scrollTop+=e.top-b.top-12};
 function render(){
  document.body.className='l-'+lang;document.documentElement.lang=lang==='ar'?'ar':'en';document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.querySelectorAll('.top,.band2,#mod').forEach(el=>el.dir=lang==='ar'?'rtl':'ltr');document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
  if(!S)return;
  if(VIS.length!==S.pl.length)syncVis();drawTokens();
  D.sp.forEach((s,i)=>{$('c'+i).classList.toggle('mort',S.m[i]);
-  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i);if(ow)ow.style.background=S.own[i]>=0?S.pl[S.own[i]].col:'transparent';
+  $('c'+i).setAttribute('aria-label',cellLbl(i));const ow=$('ow'+i),o=S.own[i];$('c'+i).classList.toggle('owned',o>=0);if(ow&&ow.dataset.o!==String(o)){ow.dataset.o=o;ow.style.background=o>=0?S.pl[o].col:'transparent';ow.innerHTML=o>=0?D.toks[S.pl[o].tok]:''}
   const hb=$('hb'+i);if(hb)hb.innerHTML=S.h[i]===5?'<span class="ht"></span>':'<span class="hs"></span>'.repeat(S.h[i])});
  const pt=$('pot');if(pt)pt.innerHTML=rl().jp?T('Jackpot '+sr(S.pot||0),'الجائزة '+sa(S.pot||0)):'';
- const p=P();$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
+ const p=P();$('who').classList.toggle('pill',!S.over);$('who').style.setProperty('--pcol',p.col);$('who').innerHTML=S.over?T('Game over','انتهت اللعبة'):`${tokHTML(p)}<span>${nm(p)}${NET.on&&!p.cpu&&NET.mine(S.cur)?' · '+T('your turn','دورك'):''}${p.cpu?' '+(p.tko?T('(computer playing)','(الكمبيوتر يلعب عنه)'):T('(computer)','(الكمبيوتر)')):''}<br><small style="font-weight:600;font-size:.7em">${T('Round '+S.round+(S.limit?' of '+S.limit:''),'الجولة '+a(S.round)+(S.limit?' من '+a(S.limit):''))}</small></span>`;
  if(!ANIM.on){$('d0').innerHTML=dieHTML(S.dice[0]);$('d1').innerHTML=dieHTML(S.dice[1])}
  const m=ANIM.on?null:S.msg,mh=m?`<span class="en">${m.en}</span><span class="ar">${m.ar}</span>`:'';if($('msg')._h!==mh){$('msg')._h=mh;$('msg').innerHTML=mh}
  if(!ANIM.on){const rc=recap();$('recap').innerHTML=rc.map(logP).join('');const ll=$('lastlog');if(ll)ll.innerHTML=(rc.length?rc:S.log.slice(0,1)).map(logP).join('')}
@@ -72,11 +78,13 @@ function render(){
   if($('acts')._h!==ac){$('acts')._h=ac;$('acts')._t=performance.now()}$('acts').innerHTML=ac;if(ACTF!=null&&document.activeElement===document.body&&!$('ov').classList.contains('show')){const f=$('acts').querySelector(`[data-act="${ACTF}"]:not([disabled])`)||$('acts').querySelector('button:not([disabled])');if(f)f.focus({preventScroll:true})}}
  const sc=$('score');if(sc)sc.innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,n=S.own.filter(o=>o===k).length;
   return `<div class="sc ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}">${tokHTML(q)}<div><b>${nm(q)}</b><span>${M(Math.round(cc))}</span><small>${q.out?T('Bankrupt','مفلس'):T(n+(n===1?' land':' lands'),n?a(n)+' عقار':'لا عقارات')}${q.jail?' · '+T('Jail','سجن'):''}</small></div></div>`}).join('');
- $('players').classList.toggle('many',S.pl.length>4);$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
+ $('players').classList.toggle('many',S.pl.length>4||(S.pl.length>3&&matchMedia('(min-width:960px)').matches));  // side column: 4 compact cards fit without scrolling
+$('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,props=S.own.map((o,i)=>o===k?i:-1).filter(i=>i>=0);
   return `<article class="pl ${k===S.cur&&!S.over?'on':''} ${q.out?'out':''}"><div class="ph">${tokHTML(q)}<b>${nm(q)}</b>${q.cpu?`<span class="meta">${q.tko?T('Away · computer playing','غائب · الكمبيوتر يلعب'):T('Computer','كمبيوتر')}</span>`:''}</div>
   <div class="cash">${M(Math.round(cc))}</div><div class="wal">${q.out?'':wallet(cc)}</div>
   <div class="chips">${props.map(i=>`<span class="chip ${S.m[i]?'m':''}" title="${D.sp[i].en}" style="background:${D.sp[i].color||'#333'}"></span>`).join('')}</div>
-  <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} properties · worth ${sr(worth(q))}`,`${a(props.length)} عقار · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
+  <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} ${props.length===1?'property':'properties'} · worth ${sr(worth(q))}`,`${props.length?a(props.length)+' عقار':'لا عقارات'} · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
+ if(LASTCUR!==S.cur){LASTCUR=S.cur;inView(sc&&sc.querySelector('.sc.on'),sc);const b2=document.querySelector('.band2');if(b2&&getComputedStyle(b2).overflowY==='auto')inView($('players').querySelector('.pl.on'),b2)}
  $('log').innerHTML=logHTML();
  if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&!p.cpu&&$('ov').dataset.k!=='card')showCard(!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
  const sb=$('snd');if(sb){sb.setAttribute('aria-pressed',!SFX.muted);sb.setAttribute('aria-label',SFX.muted?tl('Sound off','الصوت مغلق'):tl('Sound on','الصوت يعمل'));sb.title=SFX.muted?'Sound off · الصوت مغلق':'Sound on · الصوت يعمل';
@@ -155,19 +163,25 @@ const preName=p=>p.name!=null?esc(p.name):T(p.en,p.ar);
 let QMODE=0;  // home quick start: 0 this device, 1 online room
 // fill a create-game screen (o: 0 local, 1 online) from a preset; no preset = defaults (2 players, classic, standard rules, shuffle on)
 const lastNames=()=>{try{const v=JSON.parse(localStorage.getItem('spg-names')||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}};  // human names from the last local game
-function freshSetup(o,p){const n=[0,0],LN=o?[]:lastNames();
+let PRESEL=-1;  // preset chip shown as chosen until another setup starts
+function freshSetup(o,p){PRESEL=-1;const n=[0,0],LN=o?[]:lastNames();
  const seats=(p?p.seats:o?H(2):[{cpu:false},{cpu:true,lvl:'normal'}]).map((c,k)=>{const cpu=!!c.cpu&&!(o&&k===0),i=++n[+cpu];
   return {n:o&&k===0?myName()||c.n||tl('Host','المضيف'):c.n||((!cpu&&LN[i-1])||(cpu?tl('Computer'+(i>1?' '+i:''),'كمبيوتر'+(i>1?' '+a(i):'')):o?tl('Friend'+(i>2?' '+(i-1):''),'صديق'+(i>2?' '+a(i-1):'')):tl('Player '+(k+1),'لاعب '+a(k+1)))),cpu,lvl:cpu?c.lvl||'normal':undefined,t:c.t}});
  if(o){NETX.cfg=seats;NETX.lim=p?+p.limit||0:0}else{setup=seats;limit=p?+p.limit||0:0}
  HR={...RDEF,...(p&&p.hr)};if(![1000,1500,2000].includes(HR.cash))HR.cash=RDEF.cash;SHUF=p?p.shuf!==false:true;TKPICK=-1}
-const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
+const preBar=()=>`<p><b>${T('Presets','إعدادات جاهزة')}</b></p><div class="mb">${allPresets().map((p,i)=>`<button class="alt pchip" data-act="pre${i}" aria-pressed="${PRESEL===i}">${preName(p)}</button>${p.name!=null?`<button class="alt pchip" data-act="predel${i}" title="Delete preset · احذف" aria-label="${tl('Delete preset','احذف الإعداد')}">×</button>`:''}`).join('')}</div>`;
 const preSaveRow=()=>`<div class="mb"><input id="prename" class="nin" style="flex:1 1 160px;width:auto;min-width:0;margin:0" maxlength="24" placeholder="${esc(T('Name this setup','سمِّ هذا الإعداد').replace(/<[^>]+>/g,' ').trim())}" aria-label="${tl('Preset name','اسم الإعداد')}"><button class="alt" style="flex:0 0 auto" data-act="presave">${T('Save as preset','احفظ كإعداد جاهز')}</button></div>`;
-function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}"><button class="tgl" data-act="t${k}" aria-pressed="${c.cpu}">${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Human','لاعب')}</button></div>${tokMenu(setup,k,'')}`).join('');
+// seat type picker: human / friend or a computer level; change events handled below
+const lvlSel=(c,k,net,dis)=>`<select class="lvl" data-seat="${k}" data-net="${net}" ${dis?'disabled':''} aria-label="${tl('Player '+(k+1)+' type','نوع اللاعب '+a(k+1))}">${[['human',net?'Friend':'Human',net?'صديق':'لاعب'],['easy','Computer · Easy','كمبيوتر · سهل'],['normal','Computer · Normal','كمبيوتر · عادي'],['hard','Computer · Hard','كمبيوتر · صعب']].map(([v,e,r])=>`<option value="${v}" ${(c.cpu?(c.lvl||'normal'):'human')===v?'selected':''}>${tlb(e,r)}</option>`).join('')}</select>`;
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('select.lvl'))return;const net=el.dataset.net==='1',k=+el.dataset.seat,v=el.value;
+ if(net)netReadCfg();else readNames();const c=(net?NETX.cfg:setup)[k];if(!c)return;c.cpu=v!=='human';c.lvl=c.cpu?v:undefined;
+ if(net){if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(k+1),'كمبيوتر '+a(k+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');TKPICK=-1;showOnline()}else showSetup()});
+function showSetup(){const rows=setup.map((c,k)=>`<div class="setp">${tokCell(setup,k,'')}<input id="pn${k}" value="${esc(c.n)}" maxlength="16" aria-label="${tl('Name of player '+(k+1),'اسم اللاعب '+a(k+1))}">${lvlSel(c,k,0)}</div>${tokMenu(setup,k,'')}`).join('');
  open(`<h3>${T('New game','لعبة جديدة')}</h3>${preBar()}<p>${T('Pass-and-play on one device. Everyone starts with '+sr(HR.cash)+'.','العبوا على جهاز واحد بالتناوب. يبدأ كل لاعب بـ'+sa(HR.cash)+'.')}</p>${rows}
  <div class="mb"><button class="alt" data-act="addp" ${setup.length>=MAXP?'disabled':''}>${T('+ Player','+ لاعب')}</button><button class="alt" data-act="remp" ${setup.length<=2?'disabled':''}>${T('− Player','− لاعب')}</button></div>
  <p style="margin-top:12px"><b>${T('Game length','مدة اللعبة')}</b></p><div class="mb">${[[20,'Quick · 20 rounds','سريعة · ٢٠ جولة'],[30,'Standard · 30 rounds','عادية · ٣٠ جولة'],[0,'Classic · until bankruptcy','كلاسيكية · حتى الإفلاس']].map(([v,e,r])=>`<button class="tgl" data-act="len${v}" aria-pressed="${limit===v}">${T(e,r)}</button>`).join('')}</div>
  ${hrUI()}${shufBtn()}<p class="meta">${T('With a round limit, the richest player (cash + property value) wins.','مع حدّ الجولات يفوز الأغنى (النقد + قيمة العقارات).')}</p>
- ${preSaveRow()}<div class="mb"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
+ ${preSaveRow()}<div class="mb stk"><button data-act="start">${T('Start game','ابدأ اللعب')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Cancel','إلغاء')}</button>`:''}</div>`,'setup')}
 function showHome(){open(`<h3>${T('Riyal Estate','عقارات')}</h3><p>${T('How do you want to play?','كيف تريد أن تلعب؟')}</p>
  <div class="mb"><button data-act="newgame">${T('Play on this device','العب على هذا الجهاز')}</button><button data-act="netopen">${T('Create or join an online room','أنشئ غرفة أو انضم إليها')}</button>${S&&!S.over?`<button class="alt" data-act="close">${T('Back to game','العودة للعبة')}</button>`:''}</div>
  <p style="margin-top:12px"><b>${T('Quick start · one tap','بدء سريع · بضغطة واحدة')}</b></p><div class="mb">${[[0,'This device','هذا الجهاز'],[1,'Online room','غرفة أونلاين']].map(([v,e,r])=>`<button class="tgl" data-act="qmode${v}" aria-pressed="${QMODE===v}">${T(e,r)}</button>`).join('')}</div>
@@ -217,6 +231,7 @@ document.addEventListener('click',e=>{
   let x=b.dataset.act;const p=S&&P(),me=S&&!p.cpu&&NET.mine(S.cur),rep=x.startsWith('repl:');if(rep)x=x.slice(5);
  const live=S&&!S.over&&!S.lobby&&!rep,askRepl=()=>open(`<h3>${T('Replace the game in progress?','استبدال اللعبة الجارية؟')}</h3><p>${T('A new game ends the current one. To keep a copy, use Saved games first.','اللعبة الجديدة تنهي اللعبة الحالية. للاحتفاظ بنسخة استخدم «الألعاب المحفوظة» أولًا.')}</p><div class="mb"><button class="alt" data-act="close">${T('Cancel','إلغاء')}</button><button data-act="repl:${x}">${T('Replace it','استبدلها')}</button></div>`,'repl');
  if(x==='close'){close();return render()}
+ if(x==='menu'){const t=b.closest('.top'),o=t.classList.toggle('open');b.setAttribute('aria-expanded',o);return}
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
  if(x==='spd'){SPEEDF=SPEEDF<1?1:0.45;try{localStorage.setItem('spg-speed',SPEEDF)}catch(_){}return render()}
@@ -230,7 +245,7 @@ document.addEventListener('click',e=>{
  if(x==='newgame'){if(live)return askRepl();freshSetup(0);return showSetup()}
  if(x==='tipsok'){TIPS=true;try{localStorage.setItem('spg-tips','1')}catch(_){}return render()}
  let pm;const onl=()=>$('ov').dataset.k==='online',reshow=()=>onl()?showOnline():showSetup();
- if(pm=x.match(/^pre(\d+)$/)){const p=allPresets()[+pm[1]];if(p)freshSetup(+onl(),p);return reshow()}
+ if(pm=x.match(/^pre(\d+)$/)){const p=allPresets()[+pm[1]];if(p){freshSetup(+onl(),p);PRESEL=+pm[1]}return reshow()}
  if(pm=x.match(/^predel(\d+)$/)){onl()?netReadCfg():readNames();const L=myPresets(),i=+pm[1]-PRESETS.length;if(i>=0){L.splice(i,1);try{localStorage.setItem('spg-presets',JSON.stringify(L))}catch(_){}}return reshow()}
  if(x==='presave'){const o=onl(),nm2=(($('prename')||{}).value||'').trim().slice(0,24);o?netReadCfg():readNames();if(!nm2){const el=$('prename');if(el)el.focus();return}
   const L=myPresets().filter(p=>p.name!==nm2);L.push({name:nm2,seats:(o?NETX.cfg:setup).map(c=>({n:c.n,cpu:!!c.cpu,lvl:c.lvl,t:c.t})),limit:o?NETX.lim:limit,hr:{...HR},shuf:SHUF});
@@ -242,7 +257,6 @@ document.addEventListener('click',e=>{
  if(x==='addp'){readNames();setup.push({n:tl('Computer '+setup.length,'كمبيوتر '+a(setup.length)),cpu:true,t:freeTok(setup)});TKPICK=-1;return showSetup()}
  if(x==='remp'){readNames();setup.pop();TKPICK=-1;return showSetup()}
  if(x.startsWith('len')){readNames();limit=+x.slice(3);return showSetup()}
- if(/^t\d+$/.test(x)){readNames();const k=+x.slice(1),c=setup[k],order=['human','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'human',nx=order[(order.indexOf(cur)+1)%4];c.cpu=nx!=='human';c.lvl=c.cpu?nx:undefined;return showSetup()}
  if(x==='start'){readNames();try{localStorage.setItem('spg-names',JSON.stringify(setup.filter(c=>!c.cpu).map(c=>c.n)))}catch(_){}S=newState(playOrder(setup),limit,HR);syncVis();UNDO=null;setActive('spg-state');say(`New game! ${nm(P())} goes first.`,`لعبة جديدة! يبدأ ${nm(P())}.`);close();busy=false;return go()}
  if(x==='manage')return showManage();
  for(const h of EXT_ACTS){if(h(x,b))return}
@@ -280,3 +294,7 @@ EXT_RENDER.push(()=>{const k=S&&$('ov').dataset.k;if(k==='manage')showManage();e
  if(r){let n=100;try{n=+localStorage.getItem('spg-bsize')||100}catch(_){}set(n);r.addEventListener('input',()=>set(r.value));r.addEventListener('dblclick',()=>set(100))}}
 // game log: remember open / collapsed
 {const d=$('logbox');if(d){try{if(localStorage.getItem('spg-log')==='0')d.open=false}catch(_){}d.addEventListener('toggle',()=>{try{localStorage.setItem('spg-log',d.open?'1':'0')}catch(_){}})}}
+
+// close the phone ⋯ menu on a click elsewhere or Escape
+{const shut=()=>{const t=document.querySelector('.top.open');if(t){t.classList.remove('open');t.querySelector('.mbtn').setAttribute('aria-expanded',false)}};
+ document.addEventListener('click',e=>{const t=document.querySelector('.top.open');if(t&&!t.contains(e.target))shut()});document.addEventListener('keydown',e=>{if(e.key==='Escape')shut()})}

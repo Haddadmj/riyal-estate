@@ -158,7 +158,7 @@ function netPill(){const el=$('netpill');if(!el)return;el.classList.toggle('on',
  const me=S?S.pl.find(p=>p.dev===DEV):null,n=NETX.rm?NETX.peers.length:0;
  el.innerHTML=`<i></i>${esc(NETX.code||'')} · ${NETX.rm?T(n+' online',a(n)+' متصل'):T('no live link','بدون اتصال مباشر')}`;el.title=me?'You are '+me.n:''}
 const seatCfgRow=(c,k)=>`<div class="setp">${tokCell(NETX.cfg,k,'net')}<input id="nn${k}" class="nin" value="${esc(c.n)}" maxlength="16" aria-label="Name" ${k===0?'':''}>
- <button class="tgl" data-act="nett${k}" aria-pressed="${!!c.cpu}" ${k===0?'disabled':''}>${c.cpu?T('Computer · '+({easy:'Easy',normal:'Normal',hard:'Hard'}[c.lvl||'normal']),'كمبيوتر · '+({easy:'سهل',normal:'عادي',hard:'صعب'}[c.lvl||'normal'])):T('Friend','صديق')}</button></div>${tokMenu(NETX.cfg,k,'net')}`;
+ ${lvlSel(c,k,1,k===0)}</div>${tokMenu(NETX.cfg,k,'net')}`;
 function netReadCfg(){NETX.cfg.forEach((c,k)=>{const el=$('nn'+k);if(el)c.n=el.value.trim()||(k?tl('Player '+(k+1),'لاعب '+a(k+1)):tl('Host','المضيف'))})}
 async function showOnline(){
  if(NET.on&&S&&S.code)return showLobby();
@@ -207,7 +207,6 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  if(x.startsWith('netlen')){netReadCfg();NETX.lim=+x.slice(6);showOnline();return true}
  let m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
- m=x.match(/^nett(\d+)$/);if(m){netReadCfg();const c=NETX.cfg[+m[1]],o=['friend','easy','normal','hard'],cur=c.cpu?(c.lvl||'normal'):'friend',nx=o[(o.indexOf(cur)+1)%4];c.cpu=nx!=='friend';c.lvl=c.cpu?nx:undefined;if(c.cpu&&dflt(c.n))c.n=tl('Computer '+(+m[1]+1),'كمبيوتر '+a(+m[1]+1));else if(!c.cpu&&/^(Computer|كمبيوتر)/.test(c.n))c.n=tl('Friend','صديق');showOnline();return true}
  if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
   for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
   const cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));

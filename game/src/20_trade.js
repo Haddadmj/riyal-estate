@@ -134,6 +134,7 @@ function proposeTrade(t){
  const tgt=S.pl[t.to];
  if(tgt.cpu&&!NET.runsCpu()){S.trade=t;sfx('click');go();return true}
  if(tgt.cpu){const r=cpuEval(t.to,t);
+  if(!t.cpuInit)toast(r.ok?`${nm(tgt)} accepted your trade.`:`${nm(tgt)} declined: ${r.why[0]}`,r.ok?`${nm(tgt)} قبل صفقتك.`:`${nm(tgt)} رفض: ${r.why[1]}`);  // the dialog closes, so say how it went
   if(r.ok){applyTrade(t)}else{if(t.cpuInit)S.decl[t.from+'-'+t.key]=S.round+(LVL(t.from)==='hard'?2:4);
    say(`${nm(tgt)} declined the trade: ${r.why[0]}`,`${nm(tgt)} رفض الصفقة: ${r.why[1]}`);sfx('click')}
   return false}
