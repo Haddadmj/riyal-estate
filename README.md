@@ -90,9 +90,9 @@ The live site runs as the stack `riyal` on the mhaddad.dev VPS. `deploy.sh` reac
 
 1. Rebuild after game changes: `python3 game/build.py && python3 vps/build_vps.py`.
 2. Commit and `git push origin main`. GitHub Actions runs the server tests and pushes a test image `ghcr.io/haddadmj/riyal:sha-<commit>`. It is not deployed.
-3. Release: `git tag v1.2 && git push origin v1.2`. The action pushes the image as `v1.2` and `latest`.
-4. When the action is green, run `vps/deploy.sh`. It deploys the newest version tag (or the one you name: `vps/deploy.sh v1.2`). It copies `compose.yaml`, writes `TAG=` into the stack's `.env`, pulls the image and restarts. If the tag doesn't exist, the pull fails and the running container stays as it is.
-5. Roll back: `vps/deploy.sh v1.1` (`git tag` lists versions).
+3. Release: `git tag v1.2.3 && git push origin v1.2.3` (always three numbers). The action pushes the image as `1.2.3` and `latest`.
+4. When the action is green, run `vps/deploy.sh`. It deploys the newest version tag (or the one you name: `vps/deploy.sh 1.2.3`). It copies `compose.yaml`, writes `TAG=` into the stack's `.env`, pulls the image and restarts. If the tag doesn't exist, the pull fails and the running container stays as it is.
+5. Roll back: `vps/deploy.sh 1.2.2` (`git tag` lists versions).
 6. Check: `curl https://riyal.mhaddad.dev/healthz` prints `ok`.
 
 On the server, the admin password is `ADMIN_TOKEN=` in `~/stacks/riyal/.env` (not in git). Room data and game settings are in `~/stacks/riyal/state/data/docs.json`.
