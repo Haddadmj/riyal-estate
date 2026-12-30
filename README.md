@@ -8,7 +8,7 @@ Live: https://riyal.mhaddad.dev
 
 - Full game rules: rent, houses and hotels, mortgages, Chance / Community cards, jail, auctions, trading between players.
 - Computer players at three difficulty levels.
-- Online rooms: the host creates a code (e.g. `HCM-377`), and friends join and take seats. Dice are rolled on the server.
+- Online rooms: the host creates a code (e.g. `HCM-377`), and friends join and take seats. The server runs the game: it checks every move, rolls the dice and plays the computers.
 - House rules, game length (round limit or until bankruptcy) and presets on the setup screen.
 - Admin page (`/admin`): see and delete open rooms, and set the game settings every player gets: game length choices, starting cash choices, default house rules and the quick-start presets.
 - Installable app (PWA): works offline for pass-and-play, with pull-to-refresh in the installed app.
@@ -19,7 +19,7 @@ Live: https://riyal.mhaddad.dev
 | Part | Built with |
 |---|---|
 | Game | Vanilla JavaScript, HTML and CSS (no framework, no bundler), Web Audio for sound. `game/build.py` (Python 3) joins the sources into one self-contained `index.html`. |
-| Server | Node.js ≥ 18 and one dependency, [`ws`](https://github.com/websockets/ws). Serves the page and a WebSocket API (`/ws`) for rooms, presence, room state and server-side dice. Data is a single JSON file (`docs.json`). |
+| Server | Node.js ≥ 18 and one dependency, [`ws`](https://github.com/websockets/ws). Serves the page and a WebSocket API (`/ws`) for rooms, presence and moves; the game's rules run there too. Data is a single JSON file (`docs.json`). |
 | Browser adapter | `vps/shim.js`: provides the `window.claude.use('db' \| 'room')` API the game was first written against (on claude.ai), backed by the server's `/ws`. |
 | App install | Web app manifest + service worker (network-first, offline fallback). |
 | Deploy | Docker (`node:22-alpine`, read-only hardened container), Docker Compose, GitHub Actions → GitHub Container Registry, host nginx + Let's Encrypt. |
@@ -43,15 +43,16 @@ game/
   build.py      -> game/index.html (the claude.ai build)
 vps/
   server.js     Node server: static files, /ws, /admin, /config.json, /healthz
+  engine.src.js wrapper that runs the rules in game/src on the server; build_vps.py -> engine.js
   shim.js       browser adapter, inlined into the page
-  build_vps.py  -> vps/public/index.html (game + adapter + install-app bits)
+  build_vps.py  -> vps/public/index.html (game + adapter + install-app bits) and vps/engine.js
   public/       what the server serves (generated index.html, manifest, service worker, icons)
   test.js       server tests (npm test)
   Dockerfile, compose.yaml, deploy.sh, saudi-property-game.service
   HANDOFF.md    detailed guide for installing on a fresh VPS
 ```
 
-`game/index.html` and `vps/public/index.html` are generated: edit `game/src/` (or `vps/shim.js`) and rebuild, never the HTML by hand.
+`game/index.html`, `vps/public/index.html` and `vps/engine.js` are generated: edit `game/src/` (or `vps/shim.js`) and rebuild, never the HTML by hand.
 
 ## Run locally
 

@@ -45,7 +45,7 @@ function aucClockStop(){clearInterval(aucClock);aucClock=null;aucClockSig=''}
 function aucClockStart(pid){if(aucClockSig===aucSig&&aucClock)return;aucClockStop();aucClockSig=aucSig;aucDeadline=Date.now()+AUC_SECS*1000;
  const tick=()=>{const el=$('auct');const left=Math.max(0,aucDeadline-Date.now());
   if(el){const sec=Math.ceil(left/1000);el.classList.toggle('low',sec<=5);el.querySelector('i').style.width=(left/(AUC_SECS*10))+'%';el.querySelector('.t').innerHTML=T(`${sec}s left to bid`,`${a(sec)} ث متبقية للمزايدة`)}
-  if(left<=0){const sig=aucClockSig;aucClockStop();if(S&&S.auc&&aucSig===sig&&aucBidder()===pid&&NET.mine(pid))aucAct(pid,0)}};
+  if(left<=0){const sig=aucClockSig;aucClockStop();if(S&&S.auc&&aucSig===sig&&aucBidder()===pid&&NET.mine(pid)&&!srv())aucAct(pid,0)}};
  tick();aucClock=setInterval(tick,250)}
 function aucValue(pid,i){const s=D.sp[i];let v=s.price;
  const L=LVL(pid);
@@ -198,9 +198,9 @@ EXT_ACTS.push((x,b)=>{
  if(m=x.match(/^trp(\d+)$/)){if(TB.counter)return true;TB={from:TB.from,to:+m[1],give:TB.give,get:new Set(),cg:TB.cg,ct:0};sfx('click');showBuilder();return true}
  if(m=x.match(/^tr([gt])(\d+)$/)){const set=m[1]==='g'?TB.give:TB.get,i=+m[2];set.has(i)?set.delete(i):set.add(i);showBuilder();return true}
  if(m=x.match(/^trc([gt])(-?\d+)$/)){const d=+m[2];if(m[1]==='g')TB.cg=Math.max(0,Math.min(S.pl[TB.from].cash,TB.cg+d));else TB.ct=Math.max(0,Math.min(S.pl[TB.to].cash,TB.ct+d));showBuilder();return true}
- if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;
+ if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;if(srv())return netAct('tno');
   S.trade=null;say(`${nm(c)} declined the trade.`,`${nm(c)} رفض الصفقة.`);busy=false;go();return true}
- if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(TB.counter)S.trade=null;TB=null;close();busy=false;
+ if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(srv()){TB=null;close();return netAct('trgo',t)}if(TB.counter)S.trade=null;TB=null;close();busy=false;
   if(!tradeValid(t))say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');if(!proposeTrade(t))go();return true}
  return false});
 

@@ -283,35 +283,30 @@ window.SPG_CFG=fetch('/config.json',{cache:'no-store'}).then(r=>r.ok?r.json():nu
 (function(){
  if(window.claude&&window.claude.use)return;
  const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
- let ws=null,open=false,nid=1,gen=0;
+ let ws=null,open=false,nid=1;
  // device id (public, read by the game as DEV) + secret token that proves it to the server; same id format as the game's own
- const ls=(k,f)=>{try{let v=localStorage.getItem(k);if(!v){v=f();localStorage.setItem(k,v)}return v}catch(e){return null}};
- const dev=ls('spg-dev',()=>Math.random().toString(36).slice(2,10)),tok=ls('spg-tok',()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''));const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
+ const ls=(k,f)=>{try{let v=localStorage.getItem(k);if(!v){v=f();localStorage.setItem(k,v)}return v}catch(e){return f()}};   // storage blocked: an identity for this page only, the server needs one to accept room writes
+ const dev=ls('spg-dev',()=>Math.random().toString(36).slice(2,10)),tok=ls('spg-tok',()=>[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join(''));window.SPG_DEV=dev;const pending=new Map(),queue=[],subs=new Map(),rooms=new Map();
  function connect(){ws=new WebSocket(url);
-  ws.onopen=()=>{open=true;gen++;if(dev&&tok)raw({t:'hello',id:nid++,dev,tok});for(const [id,s] of subs)raw({t:s.kind,id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
+  ws.onopen=()=>{open=true;if(dev&&tok)raw({t:'hello',id:nid++,dev,tok});for(const [id,s] of subs)raw({t:'sub',id,path:s.path});for(const [r,st] of rooms){raw({t:'join',id:nid++,room:r});if(st.presence)raw({t:'pres',id:nid++,room:r,data:st.presence})}while(queue.length)ws.send(queue.shift()[1])};
   ws.onclose=()=>{open=false;for(const [,p] of pending)p.rej({code:'unavailable'});pending.clear();queue.length=0;  // rejected requests are not sent later; subs/rooms are re-sent on open
   setTimeout(connect,1500)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
    if(m.t==='ack'||m.t==='err'){const p=pending.get(m.id);if(p){pending.delete(m.id);m.t==='ack'?p.res(m):p.rej({code:m.code||'error'})}return}
    if(m.t==='doc'){const s=subs.get(m.sub);if(s)s.cb({exists:m.data!=null,data:()=>m.data});return}
-   if(m.t==='col'){const s=subs.get(m.sub);if(s)s.cb({docChanges:()=>m.changes.map(c=>({type:c.type,doc:{id:c.id,data:()=>c.data}}))});return}
    if(m.t==='peers'){const st=rooms.get(m.room);if(st){st.peers=m.peers;st.cbs.forEach(f=>{try{f(m.peers)}catch(_){}})}}}}
  function raw(m){const s=JSON.stringify(m);open?ws.send(s):queue.push([m.id,s])}
  function req(m){return new Promise((res,rej)=>{const id=nid++;
   const t=setTimeout(()=>{if(!pending.delete(id))return;const i=queue.findIndex(q=>q[0]===id);if(i>=0)queue.splice(i,1);rej({code:'timeout'})},10000);  // no answer: settle and don't send it later
   pending.set(id,{res:v=>{clearTimeout(t);res(v)},rej:e=>{clearTimeout(t);rej(e)}});raw({...m,id})})}
- function sub(kind,path,cb){const id=nid++;subs.set(id,{kind,path,cb});raw({t:kind,id,path});return()=>{subs.delete(id);raw({t:'unsub',id:nid++,sub:id})}}
- const db={doc:path=>({set:data=>req({t:'set',path,data}).then(()=>{}),
-   get:()=>req({t:'get',path}).then(m=>({exists:m.data!=null,data:()=>m.data})),
-   onSnapshot:(cb,err)=>sub('sub',path,cb)}),
-  collection:path=>({onSnapshot:(cb,err)=>sub('csub',path,cb)})};
+ function sub(path,cb){const id=nid++;subs.set(id,{path,cb});raw({t:'sub',id,path});return()=>{subs.delete(id);raw({t:'unsub',id:nid++,sub:id})}}
+ const db={act:(code,x,seq,arg)=>req({t:'act',code,x,seq,arg}),   // the server runs the game: a move in, the new state back through onSnapshot
+  doc:path=>({get:()=>req({t:'get',path}).then(m=>({exists:m.data!=null,data:()=>m.data})),
+   onSnapshot:(cb,err)=>sub(path,cb)})};
  const room={join:async name=>{const st={peers:[],cbs:new Set(),presence:null};rooms.set(name,st);const m=await req({t:'join',room:name});st.peers=m.peers||[];
    return{presence:data=>{st.presence=data;return req({t:'pres',room:name,data}).then(()=>{})},
     onPeers:(cb)=>{st.cbs.add(cb);try{cb(st.peers)}catch(_){}return()=>st.cbs.delete(cb)},
     peers:()=>st.peers.slice(),
-    roll:gs=>req({t:'roll',room:name,gs}).then(m=>({seq:m.seq,d:m.d})),      // server dice (VPS only): roll {seq,d} for game seq gs (same gs = same dice)
-    rollAt:seq=>req({t:'dice',room:name,seq}).then(m=>({seq:m.seq,d:m.d})),  // look up a past roll by seq
-    link:()=>open?gen:0,   // connection number (0 = offline): a change means updates may have been missed
     leave:()=>{rooms.delete(name);return req({t:'leave',room:name}).then(()=>{})}}}};
  connect();
  window.claude={use:async n=>n==='db'?db:n==='room'?room:null};
@@ -366,16 +361,43 @@ const P=()=>S.pl[S.cur], nm=p=>esc(p.n), say=(en,ar)=>{S.log.unshift({en,ar});S.
 let SAVE_KEY='spg-state';  // extras module may switch this to a per-slot key
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 // ---- online-room hooks (40_net.js fills these in; defaults = single device) ----
-const DEV=(()=>{try{let d=localStorage.getItem('spg-dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('spg-dev',d)}return d}catch(e){return 'local'}})();
+const DEV=(()=>{try{let d=localStorage.getItem('spg-dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('spg-dev',d)}return d}catch(e){return window.SPG_DEV||'local'}})();   // SPG_DEV: the shim's id for this page when storage is blocked
 const NET={on:false,host:true,applying:false,
  mine(pid){return !this.on||!S||!S.pl[pid]||S.pl[pid].cpu?this.host||!this.on:S.pl[pid].dev===DEV}, // may THIS device act for seat pid?
  runsCpu(){return !this.on||this.host},  // only the host device drives computer players
  publish(q){}};                        // called by go() (not while applying a remote update) with the animation queue
+const srv=()=>!!(NET.on&&NETX.db&&NETX.db.act);  // online on the VPS: the server runs the game (vps/engine.js) and this page only sends moves
 const stat=(pid,k,v=1)=>{if(S&&S.stat&&S.stat[pid])S.stat[pid][k]=(S.stat[pid][k]||0)+v};
 function actor(){if(!S)return -1;if(S.auc)return aucBidder();if(S.trade)return S.trade.to;return S.cur} // seat whose input the game waits for
 
 let SPEEDF=1; const pace=ms=>Math.round(ms*SPEEDF);  // global animation/CPU pacing (1 = normal, 0.4 = fast)
 const EXT_ACTS=[], EXT_RENDER=[];  // module hooks: EXT_ACTS fns (x,btn)=>true if handled; EXT_RENDER fns run after render()
+const clean=s=>String(s==null?'':s).replace(/<[^>]*>?/g,'').replace(/[<>]/g,'').slice(0,600);
+// ---- validation of anything received ----
+// any string the game does not escape must be a plain token (ph, code, device ids...): state values such as round or debt.amt go into innerHTML
+const plain=v=>typeof v==='string'?/^[\w-]{0,40}$/.test(v):!v||typeof v!=='object'||Object.values(v).every(plain);
+function validS(s){try{
+ if(!s||typeof s!=='object'||!Array.isArray(s.pl)||s.pl.length<2||s.pl.length>MAXP)return false;
+ {const {pl,log,msg,...rest}=s;if(!plain(rest)||!pl.every(p=>{const {n,col,...o}=p;return plain(o)}))return false}   // n is escaped by nm(), col is checked and log / msg are cleaned below
+ for(const k of ['own','h','m'])if(!Array.isArray(s[k])||s[k].length!==40)return false;
+ if(!s.own.every(o=>Number.isInteger(o)&&o>=-1&&o<s.pl.length))return false;
+ if(!s.h.every(h=>Number.isInteger(h)&&h>=0&&h<=5))return false;
+ if(!(Number.isInteger(s.cur)&&s.cur>=0&&s.cur<s.pl.length&&Number.isFinite(s.seq)))return false;
+ for(const p of s.pl){if(!p||typeof p.n!=='string'||!Number.isFinite(p.cash)||!Number.isInteger(p.pos)||p.pos<0||p.pos>39)return false;
+  if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<D.toks.length))p.tok=0;p.n=p.n.slice(0,24);
+  if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
+ if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
+ const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:Number.isInteger(r.cash)&&r.cash>=100&&r.cash<=1e5?r.cash:RDEF.cash,  // a range, not this device's choices: the host's admin config may differ
+ jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
+ if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
+ if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
+ if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
+ return true}catch(e){return false}}
+// token / colour of seat k in the lobby: only ones no other seat uses
+function setLook(k,tok,col){const p=S&&S.pl[k];if(!p||!S.lobby)return false;const o=S.pl.filter((_,j)=>j!==k);let ch=false;
+ if(Number.isInteger(tok)&&D.toks[tok]&&!o.some(q=>q.tok===tok)&&p.tok!==tok){p.tok=tok;ch=true}
+ if(PCOL.includes(col)&&!o.some(q=>q.col===col)&&p.col!==col){p.col=col;ch=true}
+ return ch}
 
 // ---------- rules ----------
 const grp=g=>D.sp.map((s,i)=>s.g===g&&s.t==='p'?i:-1).filter(i=>i>=0);
@@ -454,11 +476,7 @@ function applyCard(){
  finish();
 }
 const dice2=()=>[1+(Math.random()*6|0),1+(Math.random()*6|0)];
-function roll(){if(NET.rolling)return;const srv=NET.dice&&NET.dice();if(!srv){delete S.dseq;return roll2(dice2())}
- const k=S.cur,sq=S.seq;NET.rolling=true;   // online room with server dice: wait for the server, fall back to a local roll
- srv.then(r=>r,e=>(console.warn('server dice failed',e),null)).then(r=>{NET.rolling=false;if(!S||S.seq!==sq||S.cur!==k||S.ph!=='roll')return animate(); // stale roll: re-run animate so a computer's turn is scheduled again
-  if(r&&Number.isInteger(r.seq)&&Array.isArray(r.d)){S.dseq=r.seq;return roll2(r.d)}
-  delete S.dseq;say('Server dice unavailable — rolled on this device.','نرد الخادم غير متاح — رُمي على هذا الجهاز.');roll2(dice2())})}
+function roll(){roll2(dice2())}
 function roll2(d){
  const p=P();S.dice=d;fxDice();
  say(`${nm(p)} rolled ${d[0]} + ${d[1]}.`,`${nm(p)} رمى ${a(d[0])} + ${a(d[1])}.`);
@@ -478,6 +496,21 @@ function leaveJail(how){const p=P();
 function endTurn(){S.again=false;S.dbl=0;let n=S.cur;do{n=(n+1)%S.pl.length}while(S.pl[n].out);if(n<=S.cur){S.round++;if(S.hist)S.hist.push(S.pl.map(q=>q.out?0:worth(q)))}S.cur=n;S.ph='roll';
  if(S.limit&&S.round>S.limit)return timeUp();
  say(`${nm(P())}'s turn.`,`دور ${nm(P())}.`);go()}
+// a move of the current player, from the buttons or (online) from the server: every rule is checked here. Returns true if it was played
+function turnAct(x){const p=P(),ph=S.ph,jl=ph==='roll'&&p.jail;if(S.trade||S.auc||S.over)return false;
+ if((x==='roll'||x==='jroll')&&ph==='roll')roll();
+ else if(x==='jpay'&&jl&&p.cash>=50)leaveJail('pay');
+ else if(x==='jcard'&&jl&&p.free.length)leaveJail('card');
+ else if(x==='buy'&&ph==='buy'&&p.cash>=D.sp[S.offer].price)buy();
+ else if(x==='skip'&&ph==='buy')skip();
+ else if(x==='cardok'&&ph==='card')applyCard();
+ else if(x==='end'&&ph==='end')endTurn();
+ else if(x==='paydebt'&&ph==='debt'&&p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);say(`${nm(p)} paid ${sr(d.amt)}.`,`${nm(p)} دفع ${sa(d.amt)}.`);afterDebt()}
+ else if(x==='bankrupt'&&ph==='debt'&&worth(p)<S.debt.amt)bankrupt();
+ else{const m=x.match(/^([bsmu])(\d{1,2})$/),i=m?+m[2]:40,k=S.cur;if(i>39||!['roll','end','debt','buy'].includes(ph))return false;
+  if(m[1]==='b'&&canBuild(k,i))build(i);else if(m[1]==='s'&&canSell(k,i))sell(i);else if(m[1]==='m'&&canMort(k,i))mort(i);
+  else if(m[1]==='u'&&S.own[i]===k&&S.m[i]&&p.cash>=lift(i))unmort(i);else return false;go()}
+ return true}
 let BKC=false; // bankruptcy asked once: the action bar shows the confirm buttons
 function bankrupt(){const p=P(),to=S.debt?S.debt.to:-1,cr=typeof to==='number'&&to>=0?S.pl[to]:null,ids=S.own.map((o,i)=>o===S.cur?i:-1).filter(i=>i>=0);let bv=0;
  ids.forEach(i=>{if(S.h[i]){bv+=S.h[i]*D.sp[i].house/2;if(S.h[i]===5)S.bt++;else S.bh+=S.h[i];S.h[i]=0}
@@ -609,7 +642,7 @@ function aucClockStop(){clearInterval(aucClock);aucClock=null;aucClockSig=''}
 function aucClockStart(pid){if(aucClockSig===aucSig&&aucClock)return;aucClockStop();aucClockSig=aucSig;aucDeadline=Date.now()+AUC_SECS*1000;
  const tick=()=>{const el=$('auct');const left=Math.max(0,aucDeadline-Date.now());
   if(el){const sec=Math.ceil(left/1000);el.classList.toggle('low',sec<=5);el.querySelector('i').style.width=(left/(AUC_SECS*10))+'%';el.querySelector('.t').innerHTML=T(`${sec}s left to bid`,`${a(sec)} ث متبقية للمزايدة`)}
-  if(left<=0){const sig=aucClockSig;aucClockStop();if(S&&S.auc&&aucSig===sig&&aucBidder()===pid&&NET.mine(pid))aucAct(pid,0)}};
+  if(left<=0){const sig=aucClockSig;aucClockStop();if(S&&S.auc&&aucSig===sig&&aucBidder()===pid&&NET.mine(pid)&&!srv())aucAct(pid,0)}};
  tick();aucClock=setInterval(tick,250)}
 function aucValue(pid,i){const s=D.sp[i];let v=s.price;
  const L=LVL(pid);
@@ -762,9 +795,9 @@ EXT_ACTS.push((x,b)=>{
  if(m=x.match(/^trp(\d+)$/)){if(TB.counter)return true;TB={from:TB.from,to:+m[1],give:TB.give,get:new Set(),cg:TB.cg,ct:0};sfx('click');showBuilder();return true}
  if(m=x.match(/^tr([gt])(\d+)$/)){const set=m[1]==='g'?TB.give:TB.get,i=+m[2];set.has(i)?set.delete(i):set.add(i);showBuilder();return true}
  if(m=x.match(/^trc([gt])(-?\d+)$/)){const d=+m[2];if(m[1]==='g')TB.cg=Math.max(0,Math.min(S.pl[TB.from].cash,TB.cg+d));else TB.ct=Math.max(0,Math.min(S.pl[TB.to].cash,TB.ct+d));showBuilder();return true}
- if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;
+ if(x==='trx'){const c=TB.counter&&S.pl[TB.from];TB=null;close();if(!c)return render(),true;if(srv())return netAct('tno');
   S.trade=null;say(`${nm(c)} declined the trade.`,`${nm(c)} رفض الصفقة.`);busy=false;go();return true}
- if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(TB.counter)S.trade=null;TB=null;close();busy=false;
+ if(x==='trgo'){const t={from:TB.from,to:TB.to,give:[...TB.give],get:[...TB.get],cashGive:TB.cg,cashGet:TB.ct};if(srv()){TB=null;close();return netAct('trgo',t)}if(TB.counter)S.trade=null;TB=null;close();busy=false;
   if(!tradeValid(t))say('That trade is no longer possible.','لم تعد هذه الصفقة ممكنة.');if(!proposeTrade(t))go();return true}
  return false});
 
@@ -887,7 +920,7 @@ $('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} ${props.length===1?'property':'properties'} · worth ${sr(worth(q))}`,`${props.length?a(props.length)+' عقار':'لا عقارات'} · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
  if(LASTCUR!==S.cur){LASTCUR=S.cur;inView(sc&&sc.querySelector('.sc.on'),sc);const b2=document.querySelector('.band2');if(b2&&getComputedStyle(b2).overflowY==='auto')inView($('players').querySelector('.pl.on'),b2)}
  $('log').innerHTML=logHTML();
- if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&!p.cpu&&$('ov').dataset.k!=='card')showCard(!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
+ if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&(!p.cpu||srv())&&$('ov').dataset.k!=='card')showCard(p.cpu||!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
  const sb=$('snd');if(sb){sb.setAttribute('aria-pressed',!SFX.muted);sb.setAttribute('aria-label',SFX.muted?tl('Sound off','الصوت مغلق'):tl('Sound on','الصوت يعمل'));sb.title=SFX.muted?'Sound off · الصوت مغلق':'Sound on · الصوت يعمل';
   sb.innerHTML=`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${SFX.muted?'<path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`}
  const fb=$('spd');if(fb){const fast=SPEEDF<1;fb.innerHTML=`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 6l7 6-7 6z"/>${fast?'<path d="M12 6l7 6-7 6z"/>':''}</svg>${fast?T('Fast','سريع'):T('Normal','عادي')}`;
@@ -1042,6 +1075,7 @@ document.addEventListener('click',e=>{
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
  if(x==='spd'){SPEEDF=SPEEDF<1?1:0.45;try{localStorage.setItem('spg-speed',SPEEDF)}catch(_){}return render()}
+ if(srv()&&SRV_ACT.test(x)){if(x==='cardok'||x==='bankrupt')close();return void netAct(x)}
  if(x==='undo'&&UNDO&&S&&!P().cpu&&!ANIM.on){S=JSON.parse(UNDO);UNDO=null;syncVis();close();return go()}
  if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno','trgo'].includes(x)||x.startsWith('au')||x.startsWith('offer'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
@@ -1071,19 +1105,10 @@ document.addEventListener('click',e=>{
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);
  if(!me)return;
- if(x==='roll'&&S.ph==='roll')return roll();
- if(x==='jroll'&&S.ph==='roll')return roll();
- if(x==='jpay'&&p.cash>=50)return leaveJail('pay');
- if(x==='jcard'&&p.free.length)return leaveJail('card');
- if(x==='buy'&&S.ph==='buy'&&p.cash>=D.sp[S.offer].price)return buy();if(x==='skip'&&S.ph==='buy')return skip();
  if(x==='card'&&S.ph==='card')return showCard();
- if(x==='cardok'&&S.ph==='card'){close();return applyCard()}
- if(x==='end'&&S.ph==='end')return endTurn();
- if(x==='paydebt'&&S.debt&&p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);say(`${nm(p)} paid ${sr(d.amt)}.`,`${nm(p)} دفع ${sa(d.amt)}.`);return afterDebt()}
- if(S.ph==='debt'&&worth(p)<(S.debt||{}).amt){if(x==='bkask'||x==='bkno'){BKC=x==='bkask';return render()}if(x==='bankrupt'&&BKC){close();return bankrupt()}}
- const m=x.match(/^([bsmu])(\d+)$/);const ok_=$('ov').dataset.k||'';if(m&&(ok_==='manage'||ok_==='deed'+m[2])){const i=+m[2],pid=S.cur;
-  if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
-  go();return ok_==='manage'?showManage():showSpace(i)}
+ if(S.ph==='debt'&&worth(p)<(S.debt||{}).amt&&(x==='bkask'||x==='bkno')){BKC=x==='bkask';return render()}
+ if(x==='cardok'||x==='bankrupt')close();
+ const ok_=$('ov').dataset.k||'';if(turnAct(x)&&/^[bsmu]\d+$/.test(x))return ok_==='manage'?showManage():showSpace(+x.slice(1))
 });
 document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&!['card','setup','trade','home'].includes($('ov').dataset.k))close();
  if(e.key==='Tab'&&ov){const f=[...$('mod').querySelectorAll('button:not([disabled]),input,select,textarea,a[href]')],i=f.indexOf(document.activeElement); // keep Tab inside the dialog
@@ -1175,7 +1200,7 @@ async function animate(){if(!S)return;if(ANIM.on){ANIM.again=true;return}ANIM.on
   DOUT=S.pl.map(p=>p.out);
  }while(ANIM.again||UIQ.dice||UIQ.path.length)}catch(e){console.error(e)}
  ANIM.on=false;if(ANIM.sp){SPEEDF=ANIM.sp;ANIM.sp=0}setSpd();DISPC=S.pl.map(p=>p.cash);DOUT=S.pl.map(p=>p.out);render();
- if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
+ if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
 // card reveal: deck back slides in, then flips to the front
 // win: ~60 riyal notes in the players' colours rain down for ~2 s
 function confetti(){if(reduced()||!S)return;const cols=S.pl.map(p=>p.col);
@@ -1193,94 +1218,65 @@ function cpuCard(){showCard(true);const s0=S;setTimeout(()=>{if(S!==s0||ANIM.on)
 
 // ---------- online rooms: db doc rooms/<CODE> carries the game, named room spg-<code> carries presence ----------
 const NETX={db:null,room:null,rm:null,code:null,unsubs:[],peers:[],wBusy:false,wPend:false,qAcc:null,lastHostSeen:0,ready:false,
- claimed:{},cfg:null,lim:null,err:'',dseq:0,warn:[],sseq:0,gen:0,fb:false,gone:{},dsx:[],cl:{}};   // sseq = last seq the server confirmed; dsx = server rolls not yet listed in a write; cl = seat claims by device
+ claimed:{},cfg:null,lim:null,err:'',sseq:0,gone:{},cl:{},acting:false};   // sseq = last seq the server confirmed; cl = seat claims by device
 const CAP=async n=>{try{return window.claude&&typeof window.claude.use==='function'?await window.claude.use(n):null}catch(e){return null}};
 (()=>{const m0=NET.mine,r0=NET.runsCpu;  // no moves while a room is still in its lobby
  NET.mine=function(pid){if(this.on&&S&&S.lobby)return false;return m0.call(this,pid)};
- NET.runsCpu=function(){if(this.on&&S&&S.lobby)return false;return r0.call(this)}})();
+ NET.runsCpu=function(){if(srv()||(this.on&&S&&S.lobby))return false;return r0.call(this)}})();
 const netCode=()=>{const L='ABCDEFGHJKMNPQRSTUVWXYZ',N='23456789',r=s=>s[Math.random()*s.length|0];return r(L)+r(L)+r(L)+'-'+r(N)+r(N)+r(N)};
 const okCode=c=>/^[A-Z]{3}-[2-9]{3}$/.test(c||'');
 const fixCode=c=>{const r=String(c||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase();return r.length===6?r.slice(0,3)+'-'+r.slice(3):r};  // accept "qym238", "QYM 238"
 const joinURL=()=>location.origin+location.pathname+'?join='+NETX.code;
 const myName=()=>{try{return localStorage.getItem('spg-name')||''}catch(e){return ''}};
-const clean=s=>String(s==null?'':s).replace(/<[^>]*>?/g,'').replace(/[<>]/g,'').slice(0,600);
-// ---- validation of anything received ----
-function validS(s){try{
- if(!s||typeof s!=='object'||!Array.isArray(s.pl)||s.pl.length<2||s.pl.length>MAXP)return false;
- for(const k of ['own','h','m'])if(!Array.isArray(s[k])||s[k].length!==40)return false;
- if(!s.own.every(o=>Number.isInteger(o)&&o>=-1&&o<s.pl.length))return false;
- if(!s.h.every(h=>Number.isInteger(h)&&h>=0&&h<=5))return false;
- if(!(Number.isInteger(s.cur)&&s.cur>=0&&s.cur<s.pl.length&&Number.isFinite(s.seq)))return false;
- for(const p of s.pl){if(!p||typeof p.n!=='string'||!Number.isFinite(p.cash)||!Number.isInteger(p.pos)||p.pos<0||p.pos>39)return false;
-  if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<D.toks.length))p.tok=0;p.n=p.n.slice(0,24);
-  if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
- if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
- const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:Number.isInteger(r.cash)&&r.cash>=100&&r.cash<=1e5?r.cash:RDEF.cash,  // a range, not this device's choices: the host's admin config may differ
- jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
- if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
- if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
- if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
- return true}catch(e){return false}}
-function validQ(q){const o={dice:false,path:[],tx:[],ds:[],fb:false};if(!q||typeof q!=='object')return o;o.dice=!!q.dice;
+function validQ(q){const o={dice:false,path:[],tx:[]};if(!q||typeof q!=='object')return o;o.dice=!!q.dice;
  if(Array.isArray(q.path))o.path=q.path.slice(0,40).filter(x=>Array.isArray(x)&&Number.isInteger(x[0])&&Number.isInteger(x[1])&&x[1]>=0&&x[1]<40&&['f','b','t'].includes(x[2]));
  if(Array.isArray(q.tx))o.tx=q.tx.slice(0,20).filter(x=>Array.isArray(x)&&Number.isFinite(x[2]));
- o.ds=Array.isArray(q.ds)?q.ds.slice(0,20).filter(Number.isInteger):[];o.fb=!!q.fb;return o}
+ return o}
 // ---- writing: one write at a time to rooms/<CODE>, coalesced; animation queues merged meanwhile ----
-const netQ=q=>{const a0=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};a0.dice=a0.dice||q.dice;a0.path=a0.path.concat(q.path||[]);a0.tx=a0.tx.concat(q.tx||[]);
- for(const x of q.ds||[])if(!a0.ds.includes(x))a0.ds.push(x);if(q.fb)a0.fb=1;return NETX.qAcc=a0};
-NET.publish=function(q){if(!this.on||!NETX.db||!S||S.code!==NETX.code)return;
+const netQ=q=>{const a0=NETX.qAcc||{dice:false,path:[],tx:[]};a0.dice=a0.dice||q.dice;a0.path=a0.path.concat(q.path||[]);a0.tx=a0.tx.concat(q.tx||[]);return NETX.qAcc=a0};
+NET.publish=function(q){if(!this.on||!NETX.db||!S||S.code!==NETX.code||srv())return;
  if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;   // after undo/rematch the state's seq can be behind the room's: the server refuses an old seq
- const a0=netQ(q);
- if(q.dice){if(Number.isInteger(S.dseq)){if(!a0.ds.includes(S.dseq))a0.ds.push(S.dseq)}else if(NETX.fb)a0.fb=1}   // server rolls used since the last write (writes coalesce), or "rolled locally, server unreachable"
- NETX.wPend=true;netWrite()};
+ netQ(q);NETX.wPend=true;netWrite()};
 async function netWrite(){if(NETX.wBusy)return;NETX.wBusy=true;
- try{while(NETX.wPend&&NET.on&&NETX.db){NETX.wPend=false;const q=NETX.qAcc||{dice:false,path:[],tx:[],ds:[]};NETX.qAcc=null;
-  for(const x of NETX.dsx.splice(0))if(!q.ds.includes(x))q.ds.push(x);if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;
+ try{while(NETX.wPend&&NET.on&&NETX.db){NETX.wPend=false;const q=NETX.qAcc||{dice:false,path:[],tx:[]};NETX.qAcc=null;
+  if(!(S.seq>NETX.sseq))S.seq=NETX.sseq+1;
   // base = the server seq this state follows: the server stores it only if that is still its seq (compare-and-swap)
   const body={v:1,code:NETX.code,seq:S.seq,base:NETX.sseq,from:DEV,host:S.hostDev||null,at:Date.now(),q,S:JSON.parse(JSON.stringify(S))};   // the VPS server replaces "from" with the sender's device
   try{await NETX.db.doc('rooms/'+NETX.code).set(body);NETX.err='';NETX.sseq=Math.max(NETX.sseq,body.seq)}catch(e){const c=(e&&e.code)||'error';
-   if(['unavailable','timeout','rate-limited'].includes(c)){await sleep(c==='rate-limited'?3000:400+Math.random()*400);NETX.wPend=true;const n=NETX.qAcc;NETX.qAcc=null;netQ(q);if(n)netQ(n)}   // keep the unsent animations and dice list, older first
-   else if(c==='stale'){NETX.wPend=false;NETX.dsx.push(...q.ds);   // another device's move got there first: take the room's state instead of diverging
+   if(['unavailable','timeout','rate-limited'].includes(c)){await sleep(c==='rate-limited'?3000:400+Math.random()*400);NETX.wPend=true;const n=NETX.qAcc;NETX.qAcc=null;netQ(q);if(n)netQ(n)}   // keep the unsent animations, older first
+   else if(c==='stale'){NETX.wPend=false;   // another device's move got there first: take the room's state instead of diverging
     try{const s2=await NETX.db.doc('rooms/'+NETX.code).get();if(s2.exists)netApply(s2.data(),true)}catch(e2){}}
    else{NETX.err=c;console.warn('room write failed',e)}}
   await sleep(250)}}finally{NETX.wBusy=false}}
-// ---- server dice (VPS shim: room.roll/rollAt): the acting device rolls on the server; everyone else checks S.dice against the server's log ----
-NET.dice=function(){const r=NETX.rm;NETX.fb=!r;if(!this.on||!r||typeof r.roll!=='function')return null;
- const p=r.roll(S.seq);p.then(x=>NETX.dsx.push(x.seq),()=>{});   // every server roll goes into the next write's ds, even one dropped (stale state, late after the fallback)
- return Promise.race([p,sleep(4000).then(()=>Promise.reject({code:'timeout'}))]).then(x=>{NETX.dseq=Math.max(NETX.dseq,x.seq);return x},e=>{NETX.fb=true;throw e})};
-// sq = server roll number in the state, q.ds = server rolls the sender used since its last write, cont = no reconnect since the last update (nothing missed)
-async function netCheckDice(sq,d,who,q,cont){const note=(en,ar)=>{NETX.warn.unshift({en,ar});NETX.warn.length=Math.min(NETX.warn.length,5);render()};
- if(!Number.isInteger(sq)&&q.fb)return note(`${who} rolled ${d[0]} + ${d[1]} on their device (server unreachable).`,`${who} رمى ${a(d[0])} + ${a(d[1])} على جهازه (الخادم غير متاح).`);
- let bad=!Number.isInteger(sq)||sq<=NETX.dseq;   // missing (local roll) or replayed seq
- if(!bad&&cont&&NETX.dseq>0)for(let x=NETX.dseq+1;x<sq&&x<NETX.dseq+50;x++)if(!q.ds.includes(x))bad=true;   // a server roll was skipped: rolled again until the dice suited
- if(!bad){NETX.dseq=sq;try{const r=await Promise.race([NETX.rm.rollAt(sq),sleep(5000).then(()=>null)]);bad=!!r&&!(r.d[0]===d[0]&&r.d[1]===d[1])}catch(e){bad=e&&e.code==='not-found'}}
- else if(Number.isInteger(sq))NETX.dseq=Math.max(NETX.dseq,sq);
- if(bad)note(`⚠ Dice not from server: ${who} rolled ${d[0]} + ${d[1]}.`,`⚠ النرد ليس من الخادم: ${who} رمى ${a(d[0])} + ${a(d[1])}.`)}
+// ---- VPS: moves go to the server, which checks and plays them; the new state comes back through the room subscription ----
+const SRV_ACT=/^(undo|roll|jroll|jpay|jcard|buy|skip|cardok|end|paydebt|bankrupt|aupass|aub\d+|tyes|tno|tcounter|tcancel|netstart|net(cpu|play)\d+|[bsmu]\d+)$/;
+function netAct(x,arg){if(NETX.acting)return true;NETX.acting=true;const s=x==='buy'?'buy':/^b\d/.test(x)?'build':/^au/.test(x)?'bid':'';if(s)SFX.play(s);
+ NETX.db.act(NETX.code,x,NETX.sseq,arg).then(r=>{NETX.err='';if(r.toast)toast(...r.toast)},e=>{const c=e&&e.code;if(c==='stale'||c==='refused')return render();   // the game moved on: the newer state is here or on its way
+  NETX.err=c||'error';render();toast('Not sent — check your connection and try again.','لم تُرسل الحركة — تحقق من اتصالك وحاول مرة أخرى.')}).finally(()=>{NETX.acting=false;netPill()});return true}
 // online: chime, buzz and a tab-title dot when the turn comes to this device
 let WASMINE=false;const TITLE0=document.title;
 EXT_RENDER.push(()=>{const m=!!(NET.on&&S&&!S.over&&!S.lobby&&S.code&&!P().cpu&&NET.mine(S.cur));
  if(m&&!WASMINE){SFX.play('turn');try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}}
  WASMINE=m;const t=m?'● '+tl('Your turn','دورك')+' · '+TITLE0:TITLE0;if(document.title!==t)document.title=t});
-EXT_RENDER.push(()=>{const l=$('log');if(NET.on&&l&&NETX.warn.length)l.insertAdjacentHTML('afterbegin',NETX.warn.map(w=>`<p class="nerr"><span class="en">${w.en}</span><span class="ar">${w.ar}</span></p>`).join(''))});
 // ---- receiving ----
 function netApply(body,force){
  if(!body||body.code!==NETX.code||(body.from===DEV&&!force)||!validS(body.S))return;
- const inc=body.S,cur=S,g=NETX.rm&&NETX.rm.link?NETX.rm.link():0,cont=!!g&&g===NETX.gen;NETX.gen=g;
+ const inc=body.S,cur=S;
  if(cur&&cur.code===NETX.code&&!force){   // compare with what the server confirmed, not the local seq: a newer server state wins over unsent local changes
   if(inc.seq<NETX.sseq)return;
   if(inc.seq===NETX.sseq){const owner=cur.pl[actor()],prefer=(owner&&owner.dev===body.from)||body.from===cur.hostDev;
    if(!prefer||JSON.stringify(inc)===JSON.stringify(cur))return;console.warn('room: two updates with seq',inc.seq,'— keeping',body.from)}}
- NETX.sseq=Math.max(NETX.sseq,inc.seq);if(NETX.qAcc)NETX.dsx.push(...NETX.qAcc.ds);NETX.qAcc=null;NETX.wPend=false;   // unsent local changes were based on an older state: dropped (their server rolls still listed)
+ NETX.sseq=Math.max(NETX.sseq,inc.seq);NETX.qAcc=null;NETX.wPend=false;   // unsent local changes were based on an older state: dropped
  const fresh=!cur||cur.code!==NETX.code||cur.pl.length!==inc.pl.length;
- if(!fresh&&!inc.lobby&&NETX.rm&&typeof NETX.rm.rollAt==='function'&&(validQ(body.q).dice||inc.dseq!==cur.dseq||inc.dice+''!==cur.dice+''))netCheckDice(inc.dseq,inc.dice.slice(),nm(inc.pl[inc.cur]),validQ(body.q),cont);
  NET.applying=true;
- try{S=inc;NET.host=S.hostDev===DEV;UNDO=null;
+ try{S=inc;NET.host=S.hostDev===DEV;UNDO=srv()&&!!body.undo&&NET.mine(S.cur);if(srv()&&S.ph!=='debt')BKC=false;
   if(fresh)syncVis();else{UIQ=validQ(body.q);if(VIS.length!==S.pl.length)syncVis()}
   const k=$('ov').dataset.k;
   if((k==='auction'&&!S.auc)||(k==='trade'&&!S.trade)||(k==='card'&&S.ph!=='card')||(k==='online'&&!S.lobby))close();
   if(k==='setup')close();
   if(fresh)busy=false;save();render();animate();
   if(S.lobby&&$('ov').dataset.k==='online')showLobby();
+  if(srv()&&k==='manage')showManage();else if(srv()&&/^deed\d+$/.test(k||'')&&$('ov').dataset.k===k)showSpace(+k.slice(4));   // the open panel follows the server's answer
   if(S.over&&!fresh&&typeof showWin==='function'){const w=S.pl.filter(p=>!p.out).sort((x,y)=>worth(y)-worth(x))[0];if(w&&$('ov').dataset.k!=='win')setTimeout(()=>showWin(w),pace(1200))}
  }finally{NET.applying=false}
  netPresence();netPill()}
@@ -1304,13 +1300,13 @@ function netPeersChanged(){const r=NETX.rm;NETX.peers=r?r.peers().filter(p=>p.pr
 function netTakeover(){if(!NET.on||!NET.host||!S||S.lobby||S.code!==NETX.code||!NETX.peers.some(x=>x.presence.spg.dev===DEV))return;
  const now=Date.now();let ch=false;
  for(const p of S.pl){if(!p.dev||p.dev===DEV||(p.cpu&&!p.tko))continue;
-  if(here(p.dev)||S.over){delete NETX.gone[p.dev];if(p.tko){p.cpu=false;delete p.tko;ch=true;if(!S.over)say(`${nm(p)} is back.`,`عاد ${nm(p)}.`)}continue}
+  if(here(p.dev)||S.over){delete NETX.gone[p.dev];if(p.tko&&!srv()){p.cpu=false;delete p.tko;ch=true;if(!S.over)say(`${nm(p)} is back.`,`عاد ${nm(p)}.`)}continue}
   const t=NETX.gone[p.dev]=NETX.gone[p.dev]||now;
-  if(!p.tko&&!p.out&&now-t>=60000){p.cpu=true;p.tko=1;ch=true;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`)}}
+  if(!srv()&&!p.tko&&!p.out&&now-t>=60000){p.cpu=true;p.tko=1;ch=true;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`)}}
  if(ch)go()}
 function netPresence(){if(!NETX.rm)return;const k=S?S.pl.findIndex(p=>p.dev===DEV):-1,v={code:NETX.code,dev:DEV,seat:k,host:NET.host},j=JSON.stringify(v);
  if(j===NETX.lastPres)return;NETX.lastPres=j;NETX.rm.presence({spg:v}).catch(()=>{NETX.lastPres=''})}
-setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host){netTakeover();if(S.pl.some(p=>!p.cpu&&away(p)))render();return}if(S.over)return;
+setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host){netTakeover();if(S.pl.some(p=>!p.cpu&&away(p)))render();return}if(S.over||srv())return;
  if(S.hostDev&&NETX.peers.some(p=>p.presence.spg.dev===S.hostDev))NETX.lastHostSeen=Date.now();   // host still here: no election
  if(Date.now()-NETX.lastHostSeen<20000)return;
  const here=new Set(NETX.peers.map(p=>p.presence.spg.dev));here.add(DEV);
@@ -1320,13 +1316,13 @@ setInterval(()=>{if(!NET.on||!NETX.rm||!S||S.code!==NETX.code)return;if(NET.host
 // ---- connect / leave ----
 async function netConnect(code,asHost){
  NETX.db=NETX.db||await CAP('db');if(!NETX.db){NETX.err='nodb';return false}
- NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.dseq=0;NETX.sseq=0;NETX.gen=0;NETX.gone={};NETX.warn=[];NETX.dsx=[];NETX.cl={};NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
+ NETX.room=NETX.room||await CAP('room');NETX.code=code;NETX.sseq=0;NETX.gone={};NETX.cl={};NETX.acting=false;NETX.lastPres='';NET.on=true;  // lastPres reset: announce presence again after a rejoin
  SAVE_KEY='spg-room-'+code;
  try{localStorage.setItem('spg-room',JSON.stringify({code}))}catch(e){}
  const ref=NETX.db.doc('rooms/'+code);
  let seen=false;  // room doc that existed and then vanished = deleted by the admin
  NETX.unsubs.push(ref.onSnapshot(s=>{if(s.exists){seen=true;netApply(s.data())}else if(seen&&NETX.code===code)netLeave().then(()=>{if(S){say(`Room ${code} was closed.`,`أُغلقت الغرفة ${code}.`);render()}})},e=>{NETX.err=e&&e.code;netPill()}));
- NETX.unsubs.push(NETX.db.collection('rooms/'+code+'/claims').onSnapshot(netClaims,()=>{}));
+ if(!srv())NETX.unsubs.push(NETX.db.collection('rooms/'+code+'/claims').onSnapshot(netClaims,()=>{}));
  if(NETX.room){try{NETX.rm=await NETX.room.join('spg-'+code.toLowerCase());NETX.unsubs.push(NETX.rm.onPeers(netPeersChanged,()=>{}));netPresence()}catch(e){NETX.rm=null}}
  NETX.lastHostSeen=Date.now();netPill();return true}
 async function netLeave(){NETX.unsubs.forEach(u=>{try{u()}catch(e){}});NETX.unsubs=[];
@@ -1413,7 +1409,11 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  m=x.match(/^nettk(\d+)$/);if(m){netReadCfg();TKPICK=TKPICK===+m[1]?-1:+m[1];showOnline();return true}
  m=x.match(/^netcp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickCol(NETX.cfg,+m[1]);showOnline();return true}
  m=x.match(/^nettp(\d+)$/);if(m&&TKPICK>=0){netReadCfg();pickTok(NETX.cfg,+m[1]);showOnline();return true}
- if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');let code=netCode();
+ if(x==='netcreate'){netReadCfg();(async()=>{NETX.db=NETX.db||await CAP('db');
+  if(NETX.db&&NETX.db.act){try{localStorage.setItem('spg-name',NETX.cfg[0].n)}catch(e){}   // the server makes the room
+   try{const {code}=await NETX.db.act('','create',0,{seats:NETX.cfg,limit:NETX.lim,rules:HR,shuf:SHUF});S=null;await netConnect(code,true);netApply((await NETX.db.doc('rooms/'+code).get()).data(),true);showLobby()}
+   catch(e){const er=$('nerr');if(er)er.innerHTML=e&&e.code==='full'?T('The server is busy right now — try again in a few minutes.','الخادم مشغول الآن — حاول بعد دقائق.'):T('Couldn\'t create the room — try again.','تعذّر إنشاء الغرفة — حاول مرة أخرى.')}return}
+  let code=netCode();
   for(let i=0;i<5&&NETX.db;i++){try{if(!(await NETX.db.doc('rooms/'+code).get()).exists)break}catch(e){break}code=netCode()}   // code already in use: pick another
   const cfg=playOrder(NETX.cfg.map((c,k)=>({...c,dev:k===0?DEV:null})));
   try{localStorage.setItem('spg-name',NETX.cfg[0].n)}catch(e){}
@@ -1440,7 +1440,7 @@ EXT_ACTS.push((x,b)=>{if(!x.startsWith('net'))return false;
  m=x.match(/^netplay(\d+)$/);if(m&&NET.host&&S){const p=S.pl[+m[1]];if(p&&!p.cpu&&away(p)){p.cpu=true;p.tko=1;say(`${nm(p)} is away — the computer plays for them until they're back.`,`${nm(p)} غير متصل — يلعب الكمبيوتر عنه حتى يعود.`);go()}return true}
  if(x==='netleave'){if(S&&!S.lobby&&!S.over&&S.pl.some(p=>p.dev===DEV)){NETX.leaveAsk=true;showLobby();return true}netLeave();return true}
  if(x==='netstay'){NETX.leaveAsk=false;showLobby();return true}
- if(x==='netleaveok'){NETX.leaveAsk=false;const p=S&&S.pl.find(q=>q.dev===DEV);   // hand the seat to the computer now, not after the 60 s timeout
+ if(x==='netleaveok'){NETX.leaveAsk=false;if(srv()){NETX.db.act(NETX.code,'leave',0).catch(()=>{}).then(netLeave);return true}const p=S&&S.pl.find(q=>q.dev===DEV);   // hand the seat to the computer now, not after the 60 s timeout
   if(p&&!S.over){p.cpu=true;p.tko=1;say(`${nm(p)} left the game — the computer plays for them.`,`غادر ${nm(p)} اللعبة — يلعب الكمبيوتر عنه.`);go()}setTimeout(netLeave,800);return true}
  return false});
 const dflt=n=>/^(Friend|صديق)( [0-9٠-٩]+)?$/.test(n||'');   // seat the host left unnamed
@@ -1449,16 +1449,13 @@ const dflt=n=>/^(Friend|صديق)( [0-9٠-٩]+)?$/.test(n||'');   // seat the ho
 const lookMenu=k=>{const p=S.pl[k],o=S.pl.filter((_,j)=>j!==k);
  return `<div class="tkm" role="group" aria-label="Tokens">${D.toks.map((s,t)=>o.some(q=>q.tok===t)?'':`<button class="pc" data-act="netlt${t}" style="background:${p.col}" aria-pressed="${p.tok===t}">${s}</button>`).join('')}</div>
  <div class="tkm" role="group" aria-label="Colours">${PCOL.map((c,i)=>o.some(q=>q.col===c)?'':`<button class="pc" data-act="netlc${i}" style="background:${c}" aria-pressed="${p.col===c}" aria-label="Colour ${i+1}"></button>`).join('')}</div>`};
-function setLook(k,tok,col){const p=S&&S.pl[k];if(!p||!S.lobby)return false;const o=S.pl.filter((_,j)=>j!==k);let ch=false;
- if(Number.isInteger(tok)&&D.toks[tok]&&!o.some(q=>q.tok===tok)&&p.tok!==tok){p.tok=tok;ch=true}
- if(PCOL.includes(col)&&!o.some(q=>q.col===col)&&p.col!==col){p.col=col;ch=true}
- return ch}
 async function netLook(tok,col){const k=S?S.pl.findIndex(p=>p.dev===DEV):-1;if(k<0)return;
+ if(srv())return void netAct('look',{tok,col});
  if(NET.host){if(setLook(k,tok,col)){go();showLobby()}return}
  try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat:k,tok:tok??null,col:col??null,at:Date.now()})}catch(e){}}
 async function netClaim(seat,name){if(!NETX.db||!NETX.code)return;const p=S&&S.pl[seat];name=p&&!dflt(p.n)?'':name;
  try{localStorage.setItem('spg-name',name||(p&&p.n)||'')}catch(e){}
- try{await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr'),c=e&&e.code;if(er)er.innerHTML=c==='full'?T('The server is busy right now — try again in a few minutes.','الخادم مشغول الآن — حاول بعد دقائق.'):c==='gone'||c==='not-found'?T('This room no longer exists.','لم تعد هذه الغرفة موجودة.'):T('Couldn\'t claim the seat — check the code and try again.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
+ try{if(srv())await NETX.db.act(NETX.code,'claim',NETX.sseq,{seat,name:name||''});else await NETX.db.doc('rooms/'+NETX.code+'/claims/'+DEV).set({seat,name:name||'',at:Date.now()})}catch(e){const er=$('nerr'),c=e&&e.code;if(er)er.innerHTML=c==='full'?T('The server is busy right now — try again in a few minutes.','الخادم مشغول الآن — حاول بعد دقائق.'):c==='gone'||c==='not-found'?T('This room no longer exists.','لم تعد هذه الغرفة موجودة.'):T('Couldn\'t claim the seat — check the code and try again.','تعذّر حجز المقعد — قد تكون صلاحيتك للعرض فقط.')}}
 // link ?join=CODE (admin page) opens the join form with the code filled in
 setTimeout(()=>{const c=fixCode(new URLSearchParams(location.search).get('join'));if(!okCode(c))return;history.replaceState(null,'',location.pathname);
  if(NET.on&&NETX.code===c)return;NETX.joinCode=c;freshSetup(1);showOnline();const i=$('njname');if(i)i.focus()},300);

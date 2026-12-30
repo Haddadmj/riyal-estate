@@ -44,13 +44,40 @@ const P=()=>S.pl[S.cur], nm=p=>esc(p.n), say=(en,ar)=>{S.log.unshift({en,ar});S.
 let SAVE_KEY='spg-state';  // extras module may switch this to a per-slot key
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S))}catch(e){}}
 // ---- online-room hooks (40_net.js fills these in; defaults = single device) ----
-const DEV=(()=>{try{let d=localStorage.getItem('spg-dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('spg-dev',d)}return d}catch(e){return 'local'}})();
+const DEV=(()=>{try{let d=localStorage.getItem('spg-dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('spg-dev',d)}return d}catch(e){return window.SPG_DEV||'local'}})();   // SPG_DEV: the shim's id for this page when storage is blocked
 const NET={on:false,host:true,applying:false,
  mine(pid){return !this.on||!S||!S.pl[pid]||S.pl[pid].cpu?this.host||!this.on:S.pl[pid].dev===DEV}, // may THIS device act for seat pid?
  runsCpu(){return !this.on||this.host},  // only the host device drives computer players
  publish(q){}};                        // called by go() (not while applying a remote update) with the animation queue
+const srv=()=>!!(NET.on&&NETX.db&&NETX.db.act);  // online on the VPS: the server runs the game (vps/engine.js) and this page only sends moves
 const stat=(pid,k,v=1)=>{if(S&&S.stat&&S.stat[pid])S.stat[pid][k]=(S.stat[pid][k]||0)+v};
 function actor(){if(!S)return -1;if(S.auc)return aucBidder();if(S.trade)return S.trade.to;return S.cur} // seat whose input the game waits for
 
 let SPEEDF=1; const pace=ms=>Math.round(ms*SPEEDF);  // global animation/CPU pacing (1 = normal, 0.4 = fast)
 const EXT_ACTS=[], EXT_RENDER=[];  // module hooks: EXT_ACTS fns (x,btn)=>true if handled; EXT_RENDER fns run after render()
+const clean=s=>String(s==null?'':s).replace(/<[^>]*>?/g,'').replace(/[<>]/g,'').slice(0,600);
+// ---- validation of anything received ----
+// any string the game does not escape must be a plain token (ph, code, device ids...): state values such as round or debt.amt go into innerHTML
+const plain=v=>typeof v==='string'?/^[\w-]{0,40}$/.test(v):!v||typeof v!=='object'||Object.values(v).every(plain);
+function validS(s){try{
+ if(!s||typeof s!=='object'||!Array.isArray(s.pl)||s.pl.length<2||s.pl.length>MAXP)return false;
+ {const {pl,log,msg,...rest}=s;if(!plain(rest)||!pl.every(p=>{const {n,col,...o}=p;return plain(o)}))return false}   // n is escaped by nm(), col is checked and log / msg are cleaned below
+ for(const k of ['own','h','m'])if(!Array.isArray(s[k])||s[k].length!==40)return false;
+ if(!s.own.every(o=>Number.isInteger(o)&&o>=-1&&o<s.pl.length))return false;
+ if(!s.h.every(h=>Number.isInteger(h)&&h>=0&&h<=5))return false;
+ if(!(Number.isInteger(s.cur)&&s.cur>=0&&s.cur<s.pl.length&&Number.isFinite(s.seq)))return false;
+ for(const p of s.pl){if(!p||typeof p.n!=='string'||!Number.isFinite(p.cash)||!Number.isInteger(p.pos)||p.pos<0||p.pos>39)return false;
+  if(!/^#[0-9a-fA-F]{6}$/.test(p.col||''))p.col='#555555';if(!(Number.isInteger(p.tok)&&p.tok>=0&&p.tok<D.toks.length))p.tok=0;p.n=p.n.slice(0,24);
+  if(p.dev!=null&&typeof p.dev!=='string')p.dev=null}
+ if(!Array.isArray(s.dice)||s.dice.length!==2||!s.dice.every(d=>Number.isInteger(d)&&d>=1&&d<=6))s.dice=[1,1];
+ const r=s.rules&&typeof s.rules==='object'?s.rules:{};s.rules={cash:Number.isInteger(r.cash)&&r.cash>=100&&r.cash<=1e5?r.cash:RDEF.cash,  // a range, not this device's choices: the host's admin config may differ
+ jp:!!r.jp,go2:!!r.go2,auc:r.auc!==false,jr:!!r.jr,ev:!!r.ev};
+ if(!(Number.isFinite(s.pot)&&s.pot>=0))s.pot=0;
+ if(!Array.isArray(s.log))s.log=[];s.log=s.log.slice(0,80).map(l=>({en:clean(l&&l.en),ar:clean(l&&l.ar)}));
+ if(s.msg)s.msg={en:clean(s.msg.en),ar:clean(s.msg.ar)};
+ return true}catch(e){return false}}
+// token / colour of seat k in the lobby: only ones no other seat uses
+function setLook(k,tok,col){const p=S&&S.pl[k];if(!p||!S.lobby)return false;const o=S.pl.filter((_,j)=>j!==k);let ch=false;
+ if(Number.isInteger(tok)&&D.toks[tok]&&!o.some(q=>q.tok===tok)&&p.tok!==tok){p.tok=tok;ch=true}
+ if(PCOL.includes(col)&&!o.some(q=>q.col===col)&&p.col!==col){p.col=col;ch=true}
+ return ch}

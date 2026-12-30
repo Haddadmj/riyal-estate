@@ -75,11 +75,7 @@ function applyCard(){
  finish();
 }
 const dice2=()=>[1+(Math.random()*6|0),1+(Math.random()*6|0)];
-function roll(){if(NET.rolling)return;const srv=NET.dice&&NET.dice();if(!srv){delete S.dseq;return roll2(dice2())}
- const k=S.cur,sq=S.seq;NET.rolling=true;   // online room with server dice: wait for the server, fall back to a local roll
- srv.then(r=>r,e=>(console.warn('server dice failed',e),null)).then(r=>{NET.rolling=false;if(!S||S.seq!==sq||S.cur!==k||S.ph!=='roll')return animate(); // stale roll: re-run animate so a computer's turn is scheduled again
-  if(r&&Number.isInteger(r.seq)&&Array.isArray(r.d)){S.dseq=r.seq;return roll2(r.d)}
-  delete S.dseq;say('Server dice unavailable — rolled on this device.','نرد الخادم غير متاح — رُمي على هذا الجهاز.');roll2(dice2())})}
+function roll(){roll2(dice2())}
 function roll2(d){
  const p=P();S.dice=d;fxDice();
  say(`${nm(p)} rolled ${d[0]} + ${d[1]}.`,`${nm(p)} رمى ${a(d[0])} + ${a(d[1])}.`);
@@ -99,6 +95,21 @@ function leaveJail(how){const p=P();
 function endTurn(){S.again=false;S.dbl=0;let n=S.cur;do{n=(n+1)%S.pl.length}while(S.pl[n].out);if(n<=S.cur){S.round++;if(S.hist)S.hist.push(S.pl.map(q=>q.out?0:worth(q)))}S.cur=n;S.ph='roll';
  if(S.limit&&S.round>S.limit)return timeUp();
  say(`${nm(P())}'s turn.`,`دور ${nm(P())}.`);go()}
+// a move of the current player, from the buttons or (online) from the server: every rule is checked here. Returns true if it was played
+function turnAct(x){const p=P(),ph=S.ph,jl=ph==='roll'&&p.jail;if(S.trade||S.auc||S.over)return false;
+ if((x==='roll'||x==='jroll')&&ph==='roll')roll();
+ else if(x==='jpay'&&jl&&p.cash>=50)leaveJail('pay');
+ else if(x==='jcard'&&jl&&p.free.length)leaveJail('card');
+ else if(x==='buy'&&ph==='buy'&&p.cash>=D.sp[S.offer].price)buy();
+ else if(x==='skip'&&ph==='buy')skip();
+ else if(x==='cardok'&&ph==='card')applyCard();
+ else if(x==='end'&&ph==='end')endTurn();
+ else if(x==='paydebt'&&ph==='debt'&&p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);say(`${nm(p)} paid ${sr(d.amt)}.`,`${nm(p)} دفع ${sa(d.amt)}.`);afterDebt()}
+ else if(x==='bankrupt'&&ph==='debt'&&worth(p)<S.debt.amt)bankrupt();
+ else{const m=x.match(/^([bsmu])(\d{1,2})$/),i=m?+m[2]:40,k=S.cur;if(i>39||!['roll','end','debt','buy'].includes(ph))return false;
+  if(m[1]==='b'&&canBuild(k,i))build(i);else if(m[1]==='s'&&canSell(k,i))sell(i);else if(m[1]==='m'&&canMort(k,i))mort(i);
+  else if(m[1]==='u'&&S.own[i]===k&&S.m[i]&&p.cash>=lift(i))unmort(i);else return false;go()}
+ return true}
 let BKC=false; // bankruptcy asked once: the action bar shows the confirm buttons
 function bankrupt(){const p=P(),to=S.debt?S.debt.to:-1,cr=typeof to==='number'&&to>=0?S.pl[to]:null,ids=S.own.map((o,i)=>o===S.cur?i:-1).filter(i=>i>=0);let bv=0;
  ids.forEach(i=>{if(S.h[i]){bv+=S.h[i]*D.sp[i].house/2;if(S.h[i]===5)S.bt++;else S.bh+=S.h[i];S.h[i]=0}

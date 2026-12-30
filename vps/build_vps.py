@@ -51,4 +51,7 @@ s=inject(s,'</body>','''<script>
 </script>
 ''',after=False)
 open(R + 'vps/public/index.html','w').write(s)
+# the same rules for the server
+E=open(R + 'vps/engine.src.js').read(); G='\n'.join(open(R + 'game/src/' + f + '.js').read() for f in ('00_base','10_core','20_trade'))
+open(R + 'vps/engine.js','w').write(E.replace('/*GAME*/', G.replace('/*DATA*/', open(R + 'game/data.json').read())))
 print('claude.ai mentions left:', len(re.findall('claude\\.ai',s)))

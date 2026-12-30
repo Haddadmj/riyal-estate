@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: python3 game/build.py && python3 vps/build_vps.py && git diff --exit-code   # the generated page and engine match game/src
       - run: cd vps && npm ci && node test.js
       - uses: docker/login-action@v3
         with:

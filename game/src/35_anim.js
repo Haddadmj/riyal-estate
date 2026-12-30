@@ -65,7 +65,7 @@ async function animate(){if(!S)return;if(ANIM.on){ANIM.again=true;return}ANIM.on
   DOUT=S.pl.map(p=>p.out);
  }while(ANIM.again||UIQ.dice||UIQ.path.length)}catch(e){console.error(e)}
  ANIM.on=false;if(ANIM.sp){SPEEDF=ANIM.sp;ANIM.sp=0}setSpd();DISPC=S.pl.map(p=>p.cash);DOUT=S.pl.map(p=>p.out);render();
- if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy&&!NET.rolling){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
+ if(S&&!S.over&&!S.trade&&S.ph!=='auction'&&P().cpu&&NET.runsCpu()&&!busy){busy=true;clearTimeout(CPUT);const s0=S;CPUT=setTimeout(()=>{if(S!==s0){busy=false;return animate()}cpuAct()},pace(S.ph==='roll'?700:950))}}  // S replaced (new game, load, room update): re-decide on the new state
 // card reveal: deck back slides in, then flips to the front
 // win: ~60 riyal notes in the players' colours rain down for ~2 s
 function confetti(){if(reduced()||!S)return;const cols=S.pl.map(p=>p.col);

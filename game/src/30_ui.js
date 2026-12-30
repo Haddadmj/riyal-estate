@@ -97,7 +97,7 @@ $('players').innerHTML=S.pl.map((q,k)=>{const cc=DISPC[k]!=null?DISPC[k]:q.cash,
   <div class="meta">${q.out?T('Bankrupt','مفلس'):T(`${props.length} ${props.length===1?'property':'properties'} · worth ${sr(worth(q))}`,`${props.length?a(props.length)+' عقار':'لا عقارات'} · القيمة ${sa(worth(q))}`)}${q.jail?' · '+T('In Jail','في السجن'):''}${q.free.length?' · '+T('Free-from-Jail card','بطاقة خروج'):''}</div></article>`}).join('');
  if(LASTCUR!==S.cur){LASTCUR=S.cur;inView(sc&&sc.querySelector('.sc.on'),sc);const b2=document.querySelector('.band2');if(b2&&getComputedStyle(b2).overflowY==='auto')inView($('players').querySelector('.pl.on'),b2)}
  $('log').innerHTML=logHTML();
- if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&!p.cpu&&$('ov').dataset.k!=='card')showCard(!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
+ if(!ANIM.on){if($('ov').dataset.k==='card'&&S.ph!=='card')close();if(S.ph==='card'&&(!p.cpu||srv())&&$('ov').dataset.k!=='card')showCard(p.cpu||!NET.mine(S.cur));EXT_RENDER.forEach(f=>f())}
  const sb=$('snd');if(sb){sb.setAttribute('aria-pressed',!SFX.muted);sb.setAttribute('aria-label',SFX.muted?tl('Sound off','الصوت مغلق'):tl('Sound on','الصوت يعمل'));sb.title=SFX.muted?'Sound off · الصوت مغلق':'Sound on · الصوت يعمل';
   sb.innerHTML=`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>${SFX.muted?'<path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`}
  const fb=$('spd');if(fb){const fast=SPEEDF<1;fb.innerHTML=`<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M4 6l7 6-7 6z"/>${fast?'<path d="M12 6l7 6-7 6z"/>':''}</svg>${fast?T('Fast','سريع'):T('Normal','عادي')}`;
@@ -252,6 +252,7 @@ document.addEventListener('click',e=>{
  if(x==='snd'){SFX.toggle();SFX.play('click');return render()}
  if(x==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(_){}return}
  if(x==='spd'){SPEEDF=SPEEDF<1?1:0.45;try{localStorage.setItem('spg-speed',SPEEDF)}catch(_){}return render()}
+ if(srv()&&SRV_ACT.test(x)){if(x==='cardok'||x==='bankrupt')close();return void netAct(x)}
  if(x==='undo'&&UNDO&&S&&!P().cpu&&!ANIM.on){S=JSON.parse(UNDO);UNDO=null;syncVis();close();return go()}
  if(['roll','jroll','jpay','jcard','end','cardok','paydebt','bankrupt','skip','start','tyes','tno','trgo'].includes(x)||x.startsWith('au')||x.startsWith('offer'))UNDO=null;
  if(S&&!P().cpu&&(x==='buy'||/^[bsmu]\d+$/.test(x)))UNDO=JSON.stringify(S);
@@ -281,19 +282,10 @@ document.addEventListener('click',e=>{
  for(const h of EXT_ACTS){if(h(x,b))return}
  if(x.startsWith('deed'))return open(deedHTML(+x.slice(4))+`<div class="mb"><button data-act="close">${T('Close','إغلاق')}</button></div>`);
  if(!me)return;
- if(x==='roll'&&S.ph==='roll')return roll();
- if(x==='jroll'&&S.ph==='roll')return roll();
- if(x==='jpay'&&p.cash>=50)return leaveJail('pay');
- if(x==='jcard'&&p.free.length)return leaveJail('card');
- if(x==='buy'&&S.ph==='buy'&&p.cash>=D.sp[S.offer].price)return buy();if(x==='skip'&&S.ph==='buy')return skip();
  if(x==='card'&&S.ph==='card')return showCard();
- if(x==='cardok'&&S.ph==='card'){close();return applyCard()}
- if(x==='end'&&S.ph==='end')return endTurn();
- if(x==='paydebt'&&S.debt&&p.cash>=S.debt.amt){const d=S.debt;pay(p,d.to,d.amt);say(`${nm(p)} paid ${sr(d.amt)}.`,`${nm(p)} دفع ${sa(d.amt)}.`);return afterDebt()}
- if(S.ph==='debt'&&worth(p)<(S.debt||{}).amt){if(x==='bkask'||x==='bkno'){BKC=x==='bkask';return render()}if(x==='bankrupt'&&BKC){close();return bankrupt()}}
- const m=x.match(/^([bsmu])(\d+)$/);const ok_=$('ov').dataset.k||'';if(m&&(ok_==='manage'||ok_==='deed'+m[2])){const i=+m[2],pid=S.cur;
-  if(m[1]==='b'&&canBuild(pid,i))build(i);if(m[1]==='s'&&canSell(pid,i))sell(i);if(m[1]==='m'&&canMort(pid,i))mort(i);if(m[1]==='u'&&S.m[i]&&p.cash>=lift(i))unmort(i);
-  go();return ok_==='manage'?showManage():showSpace(i)}
+ if(S.ph==='debt'&&worth(p)<(S.debt||{}).amt&&(x==='bkask'||x==='bkno')){BKC=x==='bkask';return render()}
+ if(x==='cardok'||x==='bankrupt')close();
+ const ok_=$('ov').dataset.k||'';if(turnAct(x)&&/^[bsmu]\d+$/.test(x))return ok_==='manage'?showManage():showSpace(+x.slice(1))
 });
 document.addEventListener('keydown',e=>{const ov=$('ov').classList.contains('show');if(e.key==='Escape'&&ov&&!['card','setup','trade','home'].includes($('ov').dataset.k))close();
  if(e.key==='Tab'&&ov){const f=[...$('mod').querySelectorAll('button:not([disabled]),input,select,textarea,a[href]')],i=f.indexOf(document.activeElement); // keep Tab inside the dialog

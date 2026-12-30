@@ -1,9 +1,9 @@
 // Riyal Estate — self-hosted backend: static files + WebSocket "db" (docs/collections) + "room" (presence).
 // Replaces claude.ai's room/db capabilities for a VPS install. Node >= 18, one dependency: ws.
 'use strict';
-const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws');
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), { WebSocketServer } = require('ws'), game = require('./engine');
 const PORT = +process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
-const PUB = path.join(__dirname, 'public'), MAX_MSG = 512 * 1024, ROOM_TTL_DAYS = +process.env.ROOM_TTL_DAYS || 30;
+const PUB = path.join(__dirname, 'public'), MAX_MSG = 16 * 1024, ROOM_TTL_DAYS = +process.env.ROOM_TTL_DAYS || 30;
 fs.mkdirSync(DATA, { recursive: true });
 const DOCS_FILE = path.join(DATA, 'docs.json');
 let docs = {};                                  // path -> {data, at}
@@ -18,17 +18,18 @@ const saveNow = () => { clearTimeout(saveT); saveT = null; const tmp = DOCS_FILE
 const persist = () => { if (!saveT) saveT = setTimeout(saveNow, 800) };   // throttle: at most one save per 800 ms, never postponed by new writes
 prune(); setInterval(prune, 36e5).unref();
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveNow(); process.exit(0) });
-// only these paths are allowed: rooms/<CODE> and rooms/<CODE>/claims/<DEV>
-const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}(\/claims\/[A-Za-z0-9_-]{1,40})?$/, COL_RE = /^rooms\/[A-Z0-9-]{3,16}\/claims$/;
-// storage caps (JSON characters / document counts); deleted rooms leave a tombstone docs['gone/<CODE>'] so a late write can't bring them back
-const MAX_ROOM = 64 * 1024, MAX_CLAIM = 1024, MAX_ROOMS = +process.env.MAX_ROOMS || 2000, MAX_CLAIMS = 16, MAX_DEVS = 50000;
+// players can read rooms/<CODE> only, and never write it: they send moves (see play)
+const DOC_RE = /^rooms\/[A-Z0-9-]{3,16}$/;
+// storage caps (document counts); deleted rooms leave a tombstone docs['gone/<CODE>'] so the code is not handed out again
+const MAX_ROOMS = +process.env.MAX_ROOMS || 2000, MAX_DEVS = 50000;
+const AWAY_MS = +process.env.AWAY_MS || 60000;   // a player gone this long is played by the computer; a host gone a third of it is replaced
 const count = re => { let n = 0; for (const k in docs) if (re.test(k)) n++; return n };
 // device ids: docs['devs/<id>'] = {data:{h: sha256(token)}}, pruned like rooms when unused
-// server dice: per-room roll log under docs['dice/<room>'] = {data:{next,log:[{seq,d,at}]}}; DOC_RE keeps it out of reach of set/get
-const DICE_MAX = 500;
-const parentOf = p => p.slice(0, p.lastIndexOf('/'));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json' };
 
+// CSP for the game page: only its own inline scripts run (by hash), so markup that slips into innerHTML cannot run code.
+// The host is named for wss because Safari before 15.4 does not count it as 'self'.
+const pageCsp = (html, host = '') => `default-src 'none'; script-src 'self' ${[...html.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${hash(m[1]).toString('base64')}'`).join(' ')}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'${/^[\w.:-]+$/.test(host) ? ` ws://${host} wss://${host}` : ''}; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 const server = http.createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok') }
   if (req.url === '/admin' || req.url === '/admin?json' || req.url === '/admin/delete' || req.url === '/admin/config') return admin(req, res);
@@ -38,7 +39,7 @@ const server = http.createServer((req, res) => {
   const f = path.join(PUB, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end() }
   fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end('not found') }
-    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); res.end(b) });
+    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(path.extname(f) === '.html' && { 'content-security-policy': pageCsp(b, req.headers.host) }) }); res.end(b) });
 });
 // admin: rooms that are not over. HTTP Basic auth, password = ADMIN_TOKEN (unset = page off)
 const ADMIN = process.env.ADMIN_TOKEN || '', ADMIN_USER = process.env.ADMIN_USER || 'mohammad';
@@ -46,6 +47,7 @@ const hash = v => crypto.createHash('sha256').update(v).digest();
 function deleteRoom(code) {   // the room, its seat claims and its dice log; connected players get "room closed"
   const k = 'rooms/' + code; if (!docs[k]) return false;
   for (const p of Object.keys(docs)) if (p === k || p.startsWith(k + '/') || p === 'dice/spg-' + code.toLowerCase()) delete docs[p];
+  const l = live.get(code); if (l) clearTimeout(l.timer); live.delete(code);
   docs['gone/' + code] = { data: {}, at: Date.now() };
   for (const [w, sid] of docSubs.get(k) || []) send(w, { t: 'doc', sub: sid, data: null });
   persist(); return true }
@@ -155,15 +157,58 @@ ${[...G.presets, ...(G.presets.length < MAX_PRESETS ? [{}] : [])].map(card).join
 ${settings}`);
 }
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG });
-const docSubs = new Map(), colSubs = new Map(), rooms = new Map();  // path -> Set<[ws,subId]> ; room -> Map<ws,{id,presence}>
+const docSubs = new Map(), rooms = new Map();  // path -> Set<[ws,subId]> ; room -> Map<ws,{id,presence}>
 let nextConn = 1;
 const BUCKET = 300;   // messages per 15 s per socket (bursts to 600): far above a host running several computer players
 const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)) };
-const addSub = (map, key, ws, id) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add([ws, id]) };
-const dropSubs = (ws, id) => { for (const map of [docSubs, colSubs]) for (const [k, set] of map) { for (const e of set) if (e[0] === ws && (id == null || e[1] === id)) set.delete(e); if (!set.size) map.delete(k) } };
+const addSub = (key, ws, id) => { if (!docSubs.has(key)) docSubs.set(key, new Set()); docSubs.get(key).add([ws, id]) };
+const dropSubs = (ws, id) => { for (const [k, set] of docSubs) { for (const e of set) if (e[0] === ws && (id == null || e[1] === id)) set.delete(e); if (!set.size) docSubs.delete(k) } };
 function peersOf(room) { const m = rooms.get(room); return m ? [...m.values()].map(v => ({ id: v.id, presence: v.presence })) : [] }
 function broadcastPeers(room) { const m = rooms.get(room); if (!m) return; const peers = peersOf(room); for (const ws of m.keys()) send(ws, { t: 'peers', room, peers }) }
 function leaveRoom(ws, room) { const m = rooms.get(room); if (m && m.delete(ws)) { if (!m.size) rooms.delete(room); else broadcastPeers(room) } }
+
+// ---- the game runs here: a device sends a move, the rules (engine.js) check and play it, everyone gets the new state ----
+const live = new Map();   // code -> {timer, gone: {dev: since}, left: Set(dev), undo: {S, seq}}
+const liveOf = code => { if (!live.has(code)) live.set(code, { timer: null, gone: {}, left: new Set(), undo: null }); return live.get(code) };
+const shown = d => d && d.S ? { ...d, S: game.view(d.S) } : null;
+const herein = code => { const l = liveOf(code), m = rooms.get('spg-' + code.toLowerCase()); return new Set(m ? [...m.keys()].map(w => w.dev).filter(d => d && !l.left.has(d)) : []) };
+const active = (code, S) => { const h = herein(code); return S.pl.some(p => p.dev && h.has(p.dev)) };   // nobody seated is connected: the game pauses
+function schedule(code, wait = 0) { const l = liveOf(code), doc = docs['rooms/' + code]; clearTimeout(l.timer); l.timer = null;
+  const ms = doc && active(code, doc.data.S) && game.due(doc.data.S); if (ms) l.timer = setTimeout(() => { l.timer = null; if (docs['rooms/' + code] && active(code, docs['rooms/' + code].data.S)) play(code, () => game.step()) }, ms + wait) }
+// time the pages need to show a move, so the computers don't run ahead of it
+const showMs = (q, old) => { const at = old.pl.map(p => p.pos); let ms = (q.dice ? 700 : 0) + (q.tx.length ? 750 : 0);
+  for (const [k, to, mode] of q.path) { const n = ((to - at[k]) * (mode === 'b' ? -1 : 1) + 40) % 40; ms += mode === 't' ? 450 : 260 + n * (n > 14 ? 80 : 150); at[k] = to } return ms };
+function play(code, fn, undo) {   // -> the engine's result, or null if the rules refused it
+  const p = 'rooms/' + code, old = docs[p].data, l = liveOf(code); let r;
+  try { r = (l.ok = l.ok || game.usable(old.S)) ? game.run(old.S, fn) : null } catch (e) { console.error('room', code, e); return null }
+  if (!r) return null;
+  r.S.seq = old.S.seq + 1; l.undo = undo ? { S: old.S, seq: r.S.seq } : null;
+  docs[p] = { data: { v: 1, code, seq: r.S.seq, from: null, at: Date.now(), q: r.q, undo: !!undo, S: r.S }, at: Date.now() }; persist();
+  const data = shown(docs[p].data); for (const [w, sid] of docSubs.get(p) || []) send(w, { t: 'doc', sub: sid, data });
+  schedule(code, showMs(r.q, old.S)); return r }
+function presence(code) {   // who is away, who is back, who hosts
+  const doc = docs['rooms/' + code]; if (!doc || !doc.data.S || doc.data.S.over) return;
+  const l = liveOf(code), now = Date.now(); if (!active(code, doc.data.S)) { l.gone = {}; return }
+  const h = herein(code), S = () => docs['rooms/' + code].data.S, away = d => now - (l.gone[d] = l.gone[d] || now);
+  S().pl.forEach((p, k) => { if (!p.dev) return; if (h.has(p.dev)) { delete l.gone[p.dev]; if (p.tko) play(code, () => game.back(k)) } else if (away(p.dev) >= AWAY_MS && !p.cpu) play(code, () => game.takeOver(k)) });
+  if (!h.has(S().hostDev) && away(S().hostDev) >= AWAY_MS / 3) { const k = S().pl.findIndex(p => p.dev && !p.cpu && !p.out && h.has(p.dev)); if (k >= 0) play(code, () => game.host(k)) }
+  if (!l.timer) schedule(code) }
+setInterval(() => { for (const r of rooms.keys()) if (r.startsWith('spg-')) presence(r.slice(4).toUpperCase()) }, Math.min(5000, AWAY_MS / 6));
+const newCode = () => { const L = 'ABCDEFGHJKMNPQRSTUVWXYZ', N = '23456789', r = s => s[crypto.randomInt(s.length)]; let c; do c = r(L) + r(L) + r(L) + '-' + r(N) + r(N) + r(N); while (docs['rooms/' + c] || docs['gone/' + c]); return c };
+function onAct(ws, m, ack, err) {
+  const { x, arg } = m, dev = ws.dev; if (!dev) return err('permission-denied');
+  if (x === 'create') { if (count(/^rooms\/[^/]+$/) >= MAX_ROOMS) return err('full');
+    const code = newCode(), S = game.create(dev, code, arg); if (!S) return err('invalid-argument');
+    docs['rooms/' + code] = { data: { v: 1, code, seq: S.seq, from: null, at: Date.now(), S }, at: Date.now() }; persist(); return ack({ code }) }
+  const code = String(m.code || ''), doc = DOC_RE.test('rooms/' + code) && docs['rooms/' + code]; if (!doc || !doc.data.S) return err('not-found');
+  const S = doc.data.S, l = liveOf(code), h = herein(code), done = r => r ? ack(r.toast ? { toast: r.toast } : {}) : err('refused');
+  if (x === 'claim') return done(arg && play(code, () => game.claim(dev, arg.seat, arg.name, d => !h.has(d))));
+  if (x === 'leave') { l.left.add(dev); play(code, () => game.takeOver(S.pl.findIndex(p => p.dev === dev), true)); return ack() }
+  const np = /^netplay(\d)$/.exec(x); if (np) { const p = S.pl[+np[1]]; return done(S.hostDev === dev && p && p.dev && !h.has(p.dev) && play(code, () => game.takeOver(+np[1]))) }
+  if (x !== 'look' && m.seq !== S.seq) return err('stale');   // the move was made on an older state (double tap, someone else was faster)
+  if (x === 'undo') { const u = l.undo; if (!u || u.seq !== S.seq || S.pl[S.cur].dev !== dev) return err('refused');
+    const back = u.S; return done(play(code, () => game.restore(back))) }
+  done(play(code, () => game.act(dev, x, arg), /^(buy|[bsmu]\d+)$/.test(x))) }
 
 wss.on('connection', ws => {
   ws.cid = 'c' + (nextConn++); ws.rooms = new Set(); ws.alive = true; ws.bucket = BUCKET; ws.dev = null;
@@ -174,31 +219,13 @@ wss.on('connection', ws => {
     const { t, id, path: p } = m, ack = (x = {}) => send(ws, { t: 'ack', id, ...x }), err = code => send(ws, { t: 'err', id, code });
     if (over) return err('rate-limited');   // carries the id so the client's request settles
     try {
-      if (t === 'set') { if (!DOC_RE.test(p) || typeof m.data !== 'object' || m.data === null || Array.isArray(m.data)) return err('invalid-argument');
-        const code = p.split('/')[1], claim = p.includes('/claims/'), cur = docs[p];
-        if (docs['gone/' + code]) return err('gone');
-        m.data.from = ws.dev;   // the server says who wrote it; a client-supplied "from" is ignored
-        if (JSON.stringify(m.data).length > (claim ? MAX_CLAIM : MAX_ROOM)) return err('too-large');
-        if (claim && !docs['rooms/' + code]) return err('not-found');
-        if (claim && p.split('/').pop() !== ws.dev) return err('permission-denied');   // a device claims only as itself
-        if (claim && !cur) { const ks = Object.keys(docs).filter(k => k.startsWith('rooms/' + code + '/claims/'));   // claims are one-shot requests: the oldest makes room
-          if (ks.length >= MAX_CLAIMS) delete docs[ks.sort((a, b) => docs[a].at - docs[b].at)[0]] }
-        if (!claim && !cur && count(/^rooms\/[^/]+$/) >= MAX_ROOMS) return err('full');
-        // compare-and-swap: a game state must say which stored seq it was based on (base) and be newer than it
-        const old = !claim && cur && cur.data.S && cur.data.S.seq;
-        if (Number.isFinite(old) && !(m.data.base === old && m.data.S && m.data.S.seq > old)) return err('stale');
-        const existed = !!cur; docs[p] = { data: m.data, at: Date.now() }; persist(); ack();
-        for (const [w, sid] of docSubs.get(p) || []) send(w, { t: 'doc', sub: sid, data: m.data });
-        for (const [w, sid] of colSubs.get(parentOf(p)) || []) send(w, { t: 'col', sub: sid, changes: [{ type: existed ? 'modified' : 'added', id: p.split('/').pop(), data: m.data }] });
-        return }
-      if (t === 'get') { if (!DOC_RE.test(p)) return err('invalid-argument'); return ack({ data: docs[p] ? docs[p].data : null }) }
-      if (t === 'sub') { if (!DOC_RE.test(p)) return err('invalid-argument'); addSub(docSubs, p, ws, id); return send(ws, { t: 'doc', sub: id, data: docs[p] ? docs[p].data : null }) }
-      if (t === 'csub') { if (!COL_RE.test(p)) return err('invalid-argument'); addSub(colSubs, p, ws, id);
-        const changes = Object.keys(docs).filter(k => parentOf(k) === p).map(k => ({ type: 'added', id: k.split('/').pop(), data: docs[k].data }));
-        return send(ws, { t: 'col', sub: id, changes }) }
+      if (t === 'get') { if (!DOC_RE.test(p)) return err('invalid-argument'); return ack({ data: docs[p] ? shown(docs[p].data) : null }) }
+      if (t === 'act') return onAct(ws, m, ack, err);
+      if (t === 'sub') { if (!DOC_RE.test(p)) return err('invalid-argument'); addSub(p, ws, id); return send(ws, { t: 'doc', sub: id, data: docs[p] ? shown(docs[p].data) : null }) }
       if (t === 'unsub') { dropSubs(ws, m.sub); return ack() }
       if (t === 'join') { const r = String(m.room || '').slice(0, 40); if (!/^[a-z0-9_-]+$/.test(r)) return err('invalid-argument');
-        if (!rooms.has(r)) rooms.set(r, new Map()); rooms.get(r).set(ws, { id: ws.cid, presence: null }); ws.rooms.add(r); ack({ self: ws.cid, peers: peersOf(r) }); return broadcastPeers(r) }
+        if (!rooms.has(r)) rooms.set(r, new Map()); rooms.get(r).set(ws, { id: ws.cid, presence: null }); ws.rooms.add(r); ack({ self: ws.cid, peers: peersOf(r) }); broadcastPeers(r);
+        if (r.startsWith('spg-')) { const c = r.slice(4).toUpperCase(); if (docs['rooms/' + c]) { liveOf(c).left.delete(ws.dev); presence(c) } } return }
       if (t === 'pres') { const r = rooms.get(m.room), me = r && r.get(ws); if (!me) return err('not-joined');
         if (JSON.stringify(m.data || null).length > 4096) return err('too-large'); me.presence = m.data || null;
         if (m.data && m.data.spg && typeof m.data.spg === 'object') m.data.spg.dev = ws.dev;   // presence carries the proven device id only
@@ -208,13 +235,6 @@ wss.on('connection', ws => {
         if (typeof dv !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(dv) || typeof tk !== 'string' || tk.length < 16 || tk.length > 100) return err('invalid-argument');
         const h = hash(tk).toString('hex'); if (docs[k] ? docs[k].data.h !== h : count(/^devs\//) >= MAX_DEVS) return err(docs[k] ? 'permission-denied' : 'full');
         docs[k] = { data: { h }, at: Date.now() }; persist(); ws.dev = dv; return ack() }
-      if (t === 'roll' || t === 'dice') { const r = String(m.room || ''), k = 'dice/' + r; if (!ws.rooms.has(r)) return err('not-joined');
-        if (t === 'dice') { const e = docs[k] && docs[k].data.log.find(x => x.seq === m.seq); return e ? ack({ seq: e.seq, d: e.d }) : err('not-found') }
-        if (!r.startsWith('spg-') || !docs['rooms/' + r.slice(4).toUpperCase()]) return err('not-found');   // dice only for a room that exists (room spg-abc-234 = doc rooms/ABC-234)
-        // one roll per game state: asking again for the same game seq (gs) returns the same dice
-        const old = Number.isInteger(m.gs) && docs[k] && docs[k].data.log.find(x => x.gs === m.gs); if (old) return ack({ seq: old.seq, d: old.d });
-        const L = (docs[k] = docs[k] || { data: { next: 1, log: [] } }), e = { seq: L.data.next++, d: [crypto.randomInt(1, 7), crypto.randomInt(1, 7)], at: Date.now(), gs: Number.isInteger(m.gs) ? m.gs : null };
-        L.at = e.at; L.data.log.push(e); if (L.data.log.length > DICE_MAX) L.data.log.splice(0, L.data.log.length - DICE_MAX); saveNow(); return ack({ seq: e.seq, d: e.d }) }   // saved before the answer: after a crash the counter must not hand out a seq again
       if (t === 'leave') { leaveRoom(ws, m.room); ws.rooms.delete(m.room); return ack() }
       err('unknown');
     } catch (e) { err('internal') }

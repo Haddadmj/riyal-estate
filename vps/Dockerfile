@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Runtime image holds only what server.js needs: server.js, ws, and public/.
+# Runtime image holds only what server.js needs: server.js, engine.js, ws, and public/.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
@@ -11,7 +11,7 @@ RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json server.js ./
+COPY package.json server.js engine.js ./
 COPY public ./public
 EXPOSE 4042
 CMD ["node", "server.js"]
