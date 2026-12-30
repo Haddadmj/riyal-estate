@@ -34,3 +34,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # Homeport pulls the new image and restarts the stack. Secret: the webhook address from Homeport, Settings, Deploy webhooks
+      - name: Update the server
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          HOOK: ${{ secrets.HOMEPORT_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::warning::HOMEPORT_HOOK is not set, the server was not updated"; exit 0; fi
+          curl -fsS --retry 3 --max-time 30 -X POST "$HOOK"
